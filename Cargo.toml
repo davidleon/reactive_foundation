@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = [
+    "reactive_trio",
+    "reactive_trio_macros",
+    "adaptive_sampling_logger",
+    "llm_service",
+    "llm_service_core",
+]
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"

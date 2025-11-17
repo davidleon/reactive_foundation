@@ -1,0 +1,21 @@
+# Rust
+/target/
+**/target/
+Cargo.lock
+!Cargo.lock
+Cargo.lock.orig
+
+# Debug trace logs
+debug_trace.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+out/
