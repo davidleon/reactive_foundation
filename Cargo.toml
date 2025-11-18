@@ -1,11 +1,14 @@
 [workspace]
 resolver = "2"
+
 members = [
     "reactive_trio",
     "reactive_trio_macros",
-    "adaptive_sampling_logger",
+    "reactive_computation_macros",
     "llm_service",
     "llm_service_core",
+    "adaptive_sampling_logger",
+    "dynamic_reactive",
 ]
 
 [profile.dev]
