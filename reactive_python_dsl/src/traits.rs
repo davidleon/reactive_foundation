@@ -1,0 +1,2 @@
+// Re-export traits for public access
+pub use reactive_dsl_traits::{DSLContainer, DSLRuntime, DSLReactiveProperty, ReactiveBridge, DSLRuntimeRef, DSLPropertyRef, DSLComputationRef, BridgeRef, DSLValue};

@@ -1,4 +1,4 @@
-use dynamic_reactive::{DynamicValue, map, dv, prop, set_prop, has_prop, remove_prop, get_nested_prop};
+use dynamic_reactive::{map, dv, prop, set_prop, has_prop, remove_prop, get_nested_prop};
 
 #[tokio::test]
 async fn test_property_macros() {
@@ -59,7 +59,7 @@ async fn test_property_macros() {
     if let Some(settings_val) = prop!(obj, "settings") {
         if settings_val.is_map() {
             let mut settings = settings_val.clone();
-            set_prop!(settings, "language", "en");
+            let _ = set_prop!(settings, "language", "en");
             
             // Update the settings in the main object
             let _ = obj.set_prop("settings", settings);
@@ -92,7 +92,7 @@ async fn test_macro_equivalence() {
     
     // Test with macro
     let mut obj3 = map!{"prop1" => "value1", "prop2" => 42};
-    set_prop!(obj3, "prop4", "another_value");
+    let _ = set_prop!(obj3, "prop4", "another_value");
     assert!(has_prop!(obj3, "prop4"));
     
     // Test removing properties

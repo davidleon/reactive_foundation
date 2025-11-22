@@ -1,4 +1,4 @@
-use dynamic_reactive::{DynamicValue, R, ReactiveStore, list, map, dv};
+use dynamic_reactive::{DynamicValue, ReactiveStore, map, dv};
 
 #[tokio::test]
 async fn test_dynamic_property_manipulation() {

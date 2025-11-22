@@ -1,4 +1,4 @@
-use dynamic_reactive::{DynamicValue, R, ReactiveStore, list, map};
+use dynamic_reactive::{R, ReactiveStore, list, map};
 
 #[tokio::test]
 async fn test_improved_syntax() {

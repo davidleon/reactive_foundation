@@ -4,9 +4,10 @@ use syn::{parse_macro_input, Attribute, ItemFn};
 
 
 /// Helper function to parse computation attributes
+#[allow(dead_code)]
 fn parse_computation_attributes(args: &[Attribute]) -> (String, Vec<String>, std::collections::HashMap<String, String>) {
     let mut name = String::new();
-    let mut dependencies = Vec::new();
+    let mut _dependencies = Vec::new();
     let mut config = std::collections::HashMap::new();
     
     for arg in args {
@@ -19,12 +20,12 @@ fn parse_computation_attributes(args: &[Attribute]) -> (String, Vec<String>, std
         }
     }
     
-    (name, dependencies, config)
+    (name, _dependencies, config)
 }
 
 /// Declarative macro for creating reactive computations with DSL-like syntax
 #[proc_macro]
-pub fn define_reactive_computation(input: TokenStream) -> TokenStream {
+pub fn define_reactive_computation(_input: TokenStream) -> TokenStream {
     // Parse DSL that looks like:
     // define_reactive_computation! {
     //     name: "my_calc",

@@ -5,10 +5,10 @@ async fn test_reactive_store_macros() {
     let store = ReactiveStore::new();
     
     // Test rset! macro to set properties
-    rset!(store, name, "John");
-    rset!(store, age, 30);
-    rset!(store, score, 95.5);
-    rset!(store, active, true);
+    let _ = rset!(store, name, "John");
+    let _ = rset!(store, age, 30);
+    let _ = rset!(store, score, 95.5);
+    let _ = rset!(store, active, true);
     
     // Test rget! macro to get properties
     let name_result = rget!(store, name);
@@ -46,7 +46,7 @@ async fn test_reactive_store_macros() {
     
     // Test r macro with setter syntax
     let store2 = ReactiveStore::new();
-    r!(store2, email, "test@example.com");
+    let _ = r!(store2, email, "test@example.com");
     let email_result = rget!(store2, email);
     assert!(email_result.is_ok());
     let email: String = email_result.unwrap().convert_to().unwrap();

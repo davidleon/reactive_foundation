@@ -9,6 +9,11 @@ members = [
     "llm_service_core",
     "adaptive_sampling_logger",
     "dynamic_reactive",
+    "reactive_dsl_traits",
+    "reactive_python_dsl",
+    "reactive_javascript_dsl",
+    "reactive_lua_dsl",
+    "reactive_multi_dsl_container",
 ]
 
 [profile.dev]
