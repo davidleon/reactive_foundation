@@ -505,6 +505,72 @@ impl DSLReactiveComputation for ReactiveCrossDSLComputationWrapper {
         // For now, not implemented - would require more complex subscription handling
         Ok(())
     }
+    
+    fn is_dirty(&self) -> bool {
+        // Check if the underlying computation is dirty
+        // This is a simplified implementation
+        true
+    }
+
+    async fn mark_dirty(&self) -> Result<(), anyhow::Error> {
+        // Mark the underlying computation as dirty
+        Ok(())
+    }
+
+    fn get_result(&self) -> Result<DSLValue, anyhow::Error> {
+        // Return the last computed result
+        Err(anyhow::anyhow!("Result not available for {}", self.name))
+    }
+
+    fn get_exception(&self) -> Result<Option<String>, anyhow::Error> {
+        // Return the last exception if any
+        Ok(None)
+    }
+
+    fn get_dependents(&self) -> Vec<String> {
+        // Return the list of dependents
+        vec![]
+    }
+
+    fn is_running(&self) -> bool {
+        // Check if the computation is currently running
+        false
+    }
+
+    fn execution_stats(&self) -> ExecutionStats {
+        ExecutionStats {
+            execution_count: 0,
+            last_execution_time: None,
+            average_execution_time: None,
+            last_error: None,
+            consecutive_error_count: 0,
+        }
+    }
+
+    async fn cancel(&self) -> Result<(), anyhow::Error> {
+        // Cancel the computation if possible
+        Ok(())
+    }
+    
+    fn should_propagate_error(&self) -> bool {
+        // Default to true for error propagation
+        true
+    }
+
+    fn set_error_propagation(&self, _propagate: bool) {
+        // In a full implementation, this would control error propagation
+        // For now, we just have a placeholder
+    }
+
+    fn get_fallback_value(&self) -> Option<DSLValue> {
+        // No fallback value by default
+        None
+    }
+
+    fn set_fallback_value(&self, _value: Option<DSLValue>) {
+        // In a full implementation, this would set the fallback value
+        // For now, we just have a placeholder
+    }
 }
 
 // Helper function to convert DSLValue to JSON

@@ -83,8 +83,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Reactive function result: {:?}", result);
     
     // Example 9: Subscribe to property changes
-    let callback = Box::new(|value: DSLValue| {
-        println!("Property changed to: {:?}", value);
+    let callback = Box::new(|_old_value: DSLValue, new_value: DSLValue| {
+        println!("Property changed to: {:?}", new_value);
         Ok(())
     });
     

@@ -1,0 +1,11 @@
+[package]
+name = "cross_dsl_bindings"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+async-trait = "0.1"
+anyhow = "1.0"
+
+[dev-dependencies]
+tokio = { version = "1.48", features = ["full"] }

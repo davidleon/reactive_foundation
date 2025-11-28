@@ -25,6 +25,35 @@ pub enum DSLValue {
     // Add more types as needed for complex data structures
 }
 
+impl PartialEq for DSLValue {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (DSLValue::Null, DSLValue::Null) => true,
+            (DSLValue::Boolean(a), DSLValue::Boolean(b)) => a == b,
+            (DSLValue::Integer(a), DSLValue::Integer(b)) => a == b,
+            (DSLValue::Float(a), DSLValue::Float(b)) => (a.is_nan() && b.is_nan()) || a == b,
+            (DSLValue::String(a), DSLValue::String(b)) => a == b,
+            (DSLValue::List(a), DSLValue::List(b)) => a == b,
+            (DSLValue::Map(a), DSLValue::Map(b)) => {
+                if a.len() != b.len() {
+                    return false;
+                }
+                for (key, value) in a {
+                    if let Some(other_value) = b.get(key) {
+                        if value != other_value {
+                            return false;
+                        }
+                    } else {
+                        return false;
+                    }
+                }
+                true
+            },
+            _ => false,
+        }
+    }
+}
+
 impl DSLValue {
     pub fn as_bool(&self) -> Option<bool> {
         match self {
@@ -80,8 +109,14 @@ pub trait DSLReactiveProperty: Send + Sync {
     /// Set the value of the property
     async fn set_value(&self, value: DSLValue) -> Result<(), anyhow::Error>;
     
-    /// Subscribe to value changes with a callback
-    async fn subscribe(&self, callback: Box<dyn Fn(DSLValue) -> Result<(), anyhow::Error> + Send + Sync>) -> Result<(), anyhow::Error>;
+    /// Subscribe to value changes with a callback that receives old and new values
+    async fn subscribe(&self, callback: Box<dyn Fn(DSLValue, DSLValue) -> Result<(), anyhow::Error> + Send + Sync>) -> Result<(), anyhow::Error>;
+    
+    /// Subscribe to value changes with context (old value, new value)
+    async fn subscribe_with_context(&self, callback: Box<dyn Fn(DSLValue, DSLValue) -> Result<(), anyhow::Error> + Send + Sync>) -> Result<(), anyhow::Error>;
+    
+    /// Unsubscribe from value changes
+    async fn unsubscribe(&self, callback_id: usize) -> Result<(), anyhow::Error>;
     
     /// Get the property name
     fn name(&self) -> &str;
@@ -91,6 +126,15 @@ pub trait DSLReactiveProperty: Send + Sync {
     
     /// Get a reference to the property as Any for downcasting
     fn as_any(&self) -> &dyn std::any::Any;
+    
+    /// Check if the property has any subscribers
+    fn has_subscribers(&self) -> bool;
+    
+    /// Get the number of subscribers to this property
+    fn subscriber_count(&self) -> usize;
+    
+    /// Get the current timestamp of the property value
+    fn timestamp(&self) -> std::time::SystemTime;
 }
 
 /// Shared reference to a DSLReactiveProperty
@@ -115,6 +159,69 @@ pub trait DSLReactiveComputation: Send + Sync {
     
     /// Subscribe to computation results
     async fn subscribe(&self, callback: Box<dyn Fn(DSLValue) -> Result<(), anyhow::Error> + Send + Sync>) -> Result<(), anyhow::Error>;
+    
+    /// Check if the computation is dirty (needs re-execution)
+    fn is_dirty(&self) -> bool;
+    
+    /// Mark the computation as dirty to force re-execution
+    async fn mark_dirty(&self) -> Result<(), anyhow::Error>;
+    
+    /// Get the last computed result
+    fn get_result(&self) -> Result<DSLValue, anyhow::Error>;
+    
+    /// Get the last exception if computation failed
+    fn get_exception(&self) -> Result<Option<String>, anyhow::Error>;
+    
+    /// Get all dependents that depend on this computation
+    fn get_dependents(&self) -> Vec<String>;
+    
+    /// Check if the computation is currently running
+    fn is_running(&self) -> bool;
+    
+    /// Get execution statistics for the computation
+    fn execution_stats(&self) -> ExecutionStats;
+    
+    /// Cancel the current execution if possible
+    async fn cancel(&self) -> Result<(), anyhow::Error>;
+    
+    /// Check if errors should be propagated to dependents
+    fn should_propagate_error(&self) -> bool;
+    
+    /// Set whether errors should be propagated to dependents
+    fn set_error_propagation(&self, propagate: bool);
+    
+    /// Get the fallback value to use when computation fails
+    fn get_fallback_value(&self) -> Option<DSLValue>;
+    
+    /// Set the fallback value to use when computation fails
+    fn set_fallback_value(&self, value: Option<DSLValue>);
+    
+    /// Execute the computation with fallback value handling
+    async fn execute_with_fallback(&self) -> Result<DSLValue, anyhow::Error> {
+        match self.execute().await {
+            Ok(result) => Ok(result),
+            Err(e) => {
+                if let Some(fallback) = self.get_fallback_value() {
+                    Ok(fallback)
+                } else if self.should_propagate_error() {
+                    Err(e)
+                } else {
+                    // Return a special error result instead of propagating
+                    Ok(DSLValue::String(format!("ERROR: {}", e)))
+                }
+            }
+        }
+    }
+}
+
+/// Execution statistics for a computation
+#[derive(Debug, Clone)]
+pub struct ExecutionStats {
+    pub execution_count: u64,
+    pub last_execution_time: Option<std::time::Duration>,
+    pub average_execution_time: Option<std::time::Duration>,
+    pub last_error: Option<String>,
+    pub consecutive_error_count: u32,
 }
 
 /// Shared reference to a DSLReactiveComputation
@@ -151,6 +258,57 @@ pub trait DSLRuntime: Send + Sync {
     
     /// Get all registered computations
     async fn get_all_computations(&self) -> Result<HashMap<String, DSLComputationRef>, anyhow::Error>;
+    
+    /// Mark a computation as dirty to force re-execution
+    async fn mark_computation_dirty(&self, computation_name: &str) -> Result<(), anyhow::Error>;
+    
+    /// Check if a computation is dirty
+    fn is_computation_dirty(&self, computation_name: &str) -> bool;
+    
+    /// Get the result of a computation
+    async fn get_computation_result(&self, computation_name: &str) -> Result<DSLValue, anyhow::Error>;
+    
+    /// Get the exception from a computation if it failed
+    async fn get_computation_exception(&self, computation_name: &str) -> Result<Option<String>, anyhow::Error>;
+    
+    /// Swap dependencies of all computations that depend on a property
+    async fn swap_dependencies(&self, old_property: &str, new_property: &str) -> Result<(), anyhow::Error>;
+    
+    /// Bind an input stream to a property
+    async fn bind_input_stream(&self, property_name: &str, data_source: Box<dyn DataSource>) -> Result<(), anyhow::Error>;
+    
+    /// Rebind a computation to new dependencies
+    async fn rebind_computation(&self, computation_name: &str, new_dependencies: &[String]) -> Result<(), anyhow::Error>;
+    
+    /// Get the dependents of a property (computations that depend on it)
+    async fn get_property_dependents(&self, property_name: &str) -> Result<Vec<String>, anyhow::Error>;
+    
+    /// Get the dependencies of a computation
+    async fn get_computation_dependencies(&self, computation_name: &str) -> Result<Vec<String>, anyhow::Error>;
+    
+    /// Cancel a running computation
+    async fn cancel_computation(&self, computation_name: &str) -> Result<(), anyhow::Error>;
+    
+    /// Set a timeout for hang detection on a specific computation
+    async fn set_hang_timeout(&self, computation_name: &str, timeout: std::time::Duration) -> Result<(), anyhow::Error>;
+    
+    /// Check if a computation is hanging
+    async fn check_hang(&self, computation_name: &str) -> Result<bool, anyhow::Error>;
+    
+    /// Get execution statistics for a computation
+    async fn get_execution_stats(&self, computation_name: &str) -> Result<ExecutionStats, anyhow::Error>;
+}
+
+/// Trait for data sources that can provide input streams to properties
+pub trait DataSource: Send + Sync {
+    /// Get the next value from the data source
+    fn next_value(&mut self) -> Option<DSLValue>;
+    
+    /// Check if the data source has more values
+    fn has_more(&self) -> bool;
+    
+    /// Reset the data source to its initial state
+    fn reset(&mut self);
 }
 
 /// Shared reference to a DSLRuntime

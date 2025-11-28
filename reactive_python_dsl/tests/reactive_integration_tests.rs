@@ -131,7 +131,7 @@ async fn test_reactive_property_subscription_simulation() {
     }
     
     // Test subscription (currently just verifies the method can be called without error)
-    let callback = Box::new(|_val: reactive_dsl_traits::DSLValue| -> Result<(), anyhow::Error> {
+    let callback = Box::new(|_old_val: reactive_dsl_traits::DSLValue, _new_val: reactive_dsl_traits::DSLValue| -> Result<(), anyhow::Error> {
         Ok(())
     });
     property.subscribe(callback).await.unwrap();

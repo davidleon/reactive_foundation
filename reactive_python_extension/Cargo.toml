@@ -1,0 +1,22 @@
+[package]
+name = "reactive_python_extension"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rustpython-vm = { version = "0.4", features = ["default"] }
+rustpython-compiler = "0.4"
+rustpython-stdlib = "0.4"
+rustpython-derive = "0.4.0"
+reactive_dsl_traits = { path = "../reactive_dsl_traits" }
+reactive_trio = { path = "../reactive_trio" }
+reactive_python_dsl = { path = "../reactive_python_dsl" }
+tokio = { version = "1.48", features = ["full"] }
+async-trait = "0.1"
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+num-traits = "0.2"
+
+[[example]]
+name = "demo_r_api_usage_python"
+path = "examples/demo_r_api_usage.rs"

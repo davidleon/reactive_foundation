@@ -1,3 +1,8 @@
+[package]
+name = "reactive-foundation"
+version = "0.1.0"
+edition = "2021"
+
 [workspace]
 resolver = "2"
 
@@ -13,8 +18,26 @@ members = [
     "reactive_python_dsl",
     "reactive_javascript_dsl",
     "reactive_lua_dsl",
+    "reactive_lua_extension",
     "reactive_multi_dsl_container",
+    "cross_dsl_bindings",
+    "reactive_python_extension",
+    "reactive_js_extension",
 ]
+
+[[bin]]
+name = "python_dsl_test_runner"
+path = "src/bin/python_dsl_test_runner.rs"
+
+[dependencies]
+reactive_python_dsl = { path = "./reactive_python_dsl" }
+reactive_lua_dsl = { path = "./reactive_lua_dsl" }
+reactive_javascript_dsl = { path = "./reactive_javascript_dsl" }
+reactive_trio = { path = "./reactive_trio" }
+reactive_dsl_traits = { path = "./reactive_dsl_traits" }
+cross_dsl_bindings = { path = "./cross_dsl_bindings" }
+tokio = { version = "1.48", features = ["full"] }
+anyhow = "1.0"
 
 [profile.dev]
 panic = "abort"

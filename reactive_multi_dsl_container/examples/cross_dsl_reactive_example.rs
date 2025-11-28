@@ -4,7 +4,7 @@ use tokio;
 
 use reactive_dsl_traits::{MultiDSLContainer, DSLContainer, DSLRuntimeRef};
 use reactive_javascript_dsl::JavaScriptRuntime;
-use reactive_lua_dsl::LuaRuntime;
+use reactive_lua_dsl::create_lua_runtime;
 use reactive_python_dsl::PythonRuntime;
 use reactive_trio::ReactiveEngine;
 
@@ -21,7 +21,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     
     // Create runtimes for each DSL
     let js_runtime = Arc::new(JavaScriptRuntime::new(engine.clone())?) as DSLRuntimeRef;
-    let lua_runtime = Arc::new(LuaRuntime::new(engine.clone())?) as DSLRuntimeRef;
+    let lua_runtime = create_lua_runtime(engine.clone());
     let python_runtime = Arc::new(PythonRuntime::new(engine.clone())?) as DSLRuntimeRef;
     
     // Add runtimes to container with appropriate bridges
@@ -80,7 +80,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 comfortLevel = "cold";
             }
             
-            console.log("JS: Comfort level is " + comfortLevel + " (heat index: " + heat_index + ")");
+            console.log("JS: Comfort level is " + comfortLevel + " (heat index: " + heatIndex + ")");
             return comfortLevel;
         })()
     "#;

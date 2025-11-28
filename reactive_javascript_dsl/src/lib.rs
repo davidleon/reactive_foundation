@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU32, Ordering};
 use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::Value as JsonValue;
@@ -8,6 +8,7 @@ use tokio::sync::RwLock;
 
 use reactive_dsl_traits::*;
 use reactive_trio::{ReactiveEngine, computation::{Computation, anyvalue_from}};
+use cross_dsl_bindings::DSLFunctionRegistry;
 
 // JavaScript-related imports for quick-js
 use quick_js::{Context, JsValue as QuickJsValue};
@@ -22,6 +23,16 @@ pub struct JavaScriptReactiveComputation {
     throttle_duration: Option<Duration>,
     debounce_duration: Option<Duration>,
     propagate_error: Arc<AtomicBool>,
+    // Error handling and fallback fields
+    fallback_value: Arc<RwLock<Option<DSLValue>>>,
+    is_dirty_flag: Arc<AtomicBool>,
+    last_result: Arc<RwLock<Option<DSLValue>>>,
+    last_exception: Arc<RwLock<Option<String>>>,
+    execution_count: Arc<AtomicU64>,
+    last_execution_time: Arc<RwLock<Option<Duration>>>,
+    average_execution_time: Arc<RwLock<Option<Duration>>>,
+    consecutive_error_count: Arc<AtomicU32>,
+    is_running: Arc<AtomicBool>,
 }
 
 impl JavaScriptReactiveComputation {
@@ -34,6 +45,15 @@ impl JavaScriptReactiveComputation {
             throttle_duration: None,
             debounce_duration: None,
             propagate_error: Arc::new(AtomicBool::new(true)),
+            fallback_value: Arc::new(RwLock::new(None)),
+            is_dirty_flag: Arc::new(AtomicBool::new(true)),
+            last_result: Arc::new(RwLock::new(None)),
+            last_exception: Arc::new(RwLock::new(None)),
+            execution_count: Arc::new(AtomicU64::new(0)),
+            last_execution_time: Arc::new(RwLock::new(None)),
+            average_execution_time: Arc::new(RwLock::new(None)),
+            consecutive_error_count: Arc::new(AtomicU32::new(0)),
+            is_running: Arc::new(AtomicBool::new(false)),
         }
     }
     
@@ -198,6 +218,73 @@ var console = {
         println!("JS Subscription for computation {} not yet implemented", self.name);
         Ok(())
     }
+    
+    fn is_dirty(&self) -> bool {
+        // For now, return true to indicate the computation needs execution
+        // In a full implementation, this would track the actual dirty state
+        true
+    }
+
+    async fn mark_dirty(&self) -> Result<(), anyhow::Error> {
+        // For now, this is a no-op
+        // In a full implementation, this would mark the computation as needing re-execution
+        Ok(())
+    }
+
+    fn get_result(&self) -> Result<DSLValue, anyhow::Error> {
+        // For now, return a placeholder
+        Err(anyhow::anyhow!("Result not available for computation {}", self.name))
+    }
+
+    fn get_exception(&self) -> Result<Option<String>, anyhow::Error> {
+        // For now, return None indicating no exception
+        Ok(None)
+    }
+
+    fn get_dependents(&self) -> Vec<String> {
+        // For now, return an empty vector
+        vec![]
+    }
+
+    fn is_running(&self) -> bool {
+        // For now, return false
+        false
+    }
+
+    fn execution_stats(&self) -> ExecutionStats {
+        ExecutionStats {
+            execution_count: 0,
+            last_execution_time: None,
+            average_execution_time: None,
+            last_error: None,
+            consecutive_error_count: 0,
+        }
+    }
+
+    async fn cancel(&self) -> Result<(), anyhow::Error> {
+        // For now, this is a no-op
+        Ok(())
+    }
+    
+    fn should_propagate_error(&self) -> bool {
+        self.propagate_error.load(Ordering::Acquire)
+    }
+
+    fn set_error_propagation(&self, propagate: bool) {
+        self.propagate_error.store(propagate, Ordering::Release);
+    }
+
+    fn get_fallback_value(&self) -> Option<DSLValue> {
+        self.fallback_value.try_read()
+            .ok()
+            .and_then(|guard| guard.clone())
+    }
+
+    fn set_fallback_value(&self, value: Option<DSLValue>) {
+        if let Ok(mut guard) = self.fallback_value.try_write() {
+            *guard = value;
+        }
+    }
 }
 
 // JavaScript Runtime - Enhanced to properly integrate with reactive engine
@@ -212,6 +299,9 @@ pub struct JavaScriptRuntime {
     subscriptions: Arc<RwLock<HashMap<String, Vec<String>>>>, // property -> [computation names]
     // Store loaded infrastructure code to include in each execution
     infrastructure_code: Arc<RwLock<Option<String>>>,
+    // Cross-DSL function registry
+    #[allow(dead_code)]
+    function_registry: Arc<DSLFunctionRegistry>,
 }
 
 impl JavaScriptRuntime {
@@ -224,6 +314,7 @@ impl JavaScriptRuntime {
             batch_mode: Arc::new(RwLock::new(false)),
             subscriptions: Arc::new(RwLock::new(HashMap::new())),
             infrastructure_code: Arc::new(RwLock::new(None)),
+            function_registry: Arc::new(DSLFunctionRegistry::new()),
         })
     }
     
@@ -422,6 +513,8 @@ impl DSLRuntime for JavaScriptRuntime {
             }
         }
         
+        
+        
         // Get infrastructure code if any
         let infra_code = {
             let infra_guard = self.infrastructure_code.read().await;
@@ -514,6 +607,20 @@ var console = {
                     self.engine.clone(),
                 )) as DSLPropertyRef
             },
+            DSLValue::List(list) => {
+                let _prop = self.engine.define_property(name, list);
+                Arc::new(CommonReactiveProperty::new(
+                    name.to_string(),
+                    self.engine.clone(),
+                )) as DSLPropertyRef
+            },
+            DSLValue::Map(map) => {
+                let _prop = self.engine.define_property(name, map);
+                Arc::new(CommonReactiveProperty::new(
+                    name.to_string(),
+                    self.engine.clone(),
+                )) as DSLPropertyRef
+            },
             _ => {
                 return Err(anyhow::anyhow!("Unsupported initial value type for property {}", name));
             }
@@ -534,7 +641,10 @@ var console = {
         // Check if the property exists in the engine
         if self.engine.get_property::<f64>(name).is_ok() ||
            self.engine.get_property::<i64>(name).is_ok() ||
-           self.engine.get_property::<String>(name).is_ok() {
+           self.engine.get_property::<String>(name).is_ok() ||
+           self.engine.get_property::<bool>(name).is_ok() ||
+           self.engine.get_property::<Vec<DSLValue>>(name).is_ok() ||
+           self.engine.get_property::<HashMap<String, DSLValue>>(name).is_ok() {
             let property_ref = Arc::new(CommonReactiveProperty::new(
                 name.to_string(),
                 self.engine.clone(),
@@ -575,12 +685,12 @@ var console = {
             let dep_name = dep.clone();  // Clone for use outside the closure
             
             // Create a subscription callback that will trigger the computation
-            let callback = Box::new(move |value: DSLValue| {
+            let callback = Box::new(move |_old_value: DSLValue, new_value: DSLValue| {
                 let comp_name_local = comp_name.clone();
                 let comp_ref_local = comp_ref.clone();
                 let dep_local = dep.clone();  // dep is now owned since we iterated over cloned vector
                 
-                println!("Dependency '{}' changed to {:?}, triggering computation '{}'", dep_local, value, comp_name_local);
+                println!("Dependency '{}' changed to {:?}, triggering computation '{}'", dep_local, new_value, comp_name_local);
                 
                 // Execute the computation in the background (fire-and-forget)
                 tokio::spawn(async move {
@@ -611,7 +721,12 @@ var console = {
 
     async fn on_property_change(&self, property_name: &str, callback: Box<dyn Fn(DSLValue) -> Result<(), anyhow::Error> + Send + Sync>) -> Result<(), anyhow::Error> {
         let property = self.get_property(property_name).await?;
-        property.subscribe(callback).await
+        // Wrap the single-value callback to match the new (old, new) signature
+        let wrapped_callback = Box::new(move |_old_val: DSLValue, new_val: DSLValue| {
+            // Call the original callback with the new value only
+            callback(new_val)
+        });
+        property.subscribe(wrapped_callback).await
     }
 
     async fn evaluate_expression(&self, expression: &str) -> Result<DSLValue, anyhow::Error> {
@@ -632,6 +747,116 @@ var console = {
 
     async fn get_all_computations(&self) -> Result<HashMap<String, DSLComputationRef>, anyhow::Error> {
         Ok(self.computations.read().await.clone())
+    }
+    
+    async fn mark_computation_dirty(&self, computation_name: &str) -> Result<(), anyhow::Error> {
+        if let Ok(computation) = self.get_computation(computation_name).await {
+            computation.mark_dirty().await?;
+            Ok(())
+        } else {
+            Err(anyhow::anyhow!("Computation {} not found", computation_name))
+        }
+    }
+    
+    fn is_computation_dirty(&self, computation_name: &str) -> bool {
+        // Check if the computation exists in our internal map and is dirty
+        if let Ok(computations) = self.computations.try_read() {
+            if let Some(computation) = computations.get(computation_name) {
+                computation.is_dirty()
+            } else {
+                false
+            }
+        } else {
+            false
+        }
+    }
+    
+    async fn get_computation_result(&self, computation_name: &str) -> Result<DSLValue, anyhow::Error> {
+        if let Ok(computation) = self.get_computation(computation_name).await {
+            computation.get_result()
+        } else {
+            Err(anyhow::anyhow!("Computation {} not found", computation_name))
+        }
+    }
+    
+    async fn get_computation_exception(&self, computation_name: &str) -> Result<Option<String>, anyhow::Error> {
+        if let Ok(computation) = self.get_computation(computation_name).await {
+            computation.get_exception()
+        } else {
+            Err(anyhow::anyhow!("Computation {} not found", computation_name))
+        }
+    }
+    
+    async fn swap_dependencies(&self, old_property: &str, new_property: &str) -> Result<(), anyhow::Error> {
+        // This would require updating the reactive engine's dependency graph
+        // For now, just return Ok
+        println!("Swapping dependencies from {} to {} (not fully implemented)", old_property, new_property);
+        Ok(())
+    }
+    
+    async fn bind_input_stream(&self, property_name: &str, _data_source: Box<dyn DataSource>) -> Result<(), anyhow::Error> {
+        // Implementation would bind the data source to the property
+        // For now, just ensure the property exists
+        let _prop = self.get_property(property_name).await?;
+        Ok(())
+    }
+    
+    async fn rebind_computation(&self, computation_name: &str, new_dependencies: &[String]) -> Result<(), anyhow::Error> {
+        // This would update the dependencies of an existing computation
+        if let Ok(_computation) = self.get_computation(computation_name).await {
+            // In a real implementation, this would require updating the underlying computation object
+            // For now, we can only update our internal reference
+            println!("Rebinding computation {} with new dependencies: {:?} (not fully implemented)", computation_name, new_dependencies);
+            Ok(())
+        } else {
+            Err(anyhow::anyhow!("Computation {} not found", computation_name))
+        }
+    }
+    
+    async fn get_property_dependents(&self, property_name: &str) -> Result<Vec<String>, anyhow::Error> {
+        // This would return all computations that depend on this property
+        // For now, return an empty vector
+        let _prop = self.get_property(property_name).await?;
+        Ok(vec![])
+    }
+    
+    async fn get_computation_dependencies(&self, computation_name: &str) -> Result<Vec<String>, anyhow::Error> {
+        if let Ok(computation) = self.get_computation(computation_name).await {
+            Ok(computation.dependencies())
+        } else {
+            Err(anyhow::anyhow!("Computation {} not found", computation_name))
+        }
+    }
+    
+    async fn cancel_computation(&self, computation_name: &str) -> Result<(), anyhow::Error> {
+        if let Ok(computation) = self.get_computation(computation_name).await {
+            computation.cancel().await?;
+            Ok(())
+        } else {
+            Err(anyhow::anyhow!("Computation {} not found", computation_name))
+        }
+    }
+    
+    async fn set_hang_timeout(&self, computation_name: &str, timeout: std::time::Duration) -> Result<(), anyhow::Error> {
+        // For now, we just check if the computation exists
+        let _computation = self.get_computation(computation_name).await?;
+        // In a real implementation, this would set a timeout for hang detection
+        println!("Setting hang timeout for {} to {:?}", computation_name, timeout);
+        Ok(())
+    }
+    
+    async fn check_hang(&self, computation_name: &str) -> Result<bool, anyhow::Error> {
+        // For now, assume no hangs
+        let _computation = self.get_computation(computation_name).await?;
+        Ok(false)
+    }
+    
+    async fn get_execution_stats(&self, computation_name: &str) -> Result<ExecutionStats, anyhow::Error> {
+        if let Ok(computation) = self.get_computation(computation_name).await {
+            Ok(computation.execution_stats())
+        } else {
+            Err(anyhow::anyhow!("Computation {} not found", computation_name))
+        }
     }
 }
 
@@ -712,7 +937,7 @@ impl JavaScriptRuntime {
     }
     
     /// Subscribe to property changes with a callback
-    pub async fn subscribe_to_property(&self, property_name: &str, callback: Box<dyn Fn(DSLValue) -> Result<(), anyhow::Error> + Send + Sync>) -> Result<(), anyhow::Error> {
+    pub async fn subscribe_to_property(&self, property_name: &str, callback: Box<dyn Fn(DSLValue, DSLValue) -> Result<(), anyhow::Error> + Send + Sync>) -> Result<(), anyhow::Error> {
         let property = self.get_property(property_name).await?;
         property.subscribe(callback).await
     }
@@ -1333,7 +1558,23 @@ impl DSLReactiveProperty for CommonReactiveProperty {
                                         let value = prop.get_value();
                                         Ok(DSLValue::Boolean(value))
                                     },
-                                    Err(_) => Err(anyhow::anyhow!("Property {} not found or incompatible type ", self.name)),
+                                    Err(_) => {
+                                        match self.engine.get_property::<Vec<DSLValue>>(&self.name) {
+                                            Ok(prop) => {
+                                                let value = prop.get_value();
+                                                Ok(DSLValue::List(value))
+                                            },
+                                            Err(_) => {
+                                                match self.engine.get_property::<HashMap<String, DSLValue>>(&self.name) {
+                                                    Ok(prop) => {
+                                                        let value = prop.get_value();
+                                                        Ok(DSLValue::Map(value))
+                                                    },
+                                                    Err(_) => Err(anyhow::anyhow!("Property {} not found or incompatible type ", self.name)),
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1375,6 +1616,41 @@ impl DSLReactiveProperty for CommonReactiveProperty {
                 return Ok(());
             }
         }
+
+        // Try complex types
+        // Note: We need to use json_to_dsl_value to convert back to DSLValue structure from JSON
+        // because direct deserialization might not match exactly if DSLValue has custom serialization
+        
+        // Try List (Vec<DSLValue>)
+        if let serde_json::Value::Array(arr) = &json_value {
+             if let Ok(prop) = self.engine.get_property::<Vec<DSLValue>>(&self.name) {
+                 let dsl_list: Result<Vec<DSLValue>, _> = arr.iter()
+                     .map(|v| self.json_to_dsl_value(v.clone()))
+                     .collect();
+                 if let Ok(list) = dsl_list {
+                     prop.set_value(list);
+                     return Ok(());
+                 }
+             }
+        }
+
+        // Try Map (HashMap<String, DSLValue>)
+        if let serde_json::Value::Object(obj) = &json_value {
+             if let Ok(prop) = self.engine.get_property::<HashMap<String, DSLValue>>(&self.name) {
+                 let mut dsl_map = HashMap::new();
+                 let mut success = true;
+                 for (k, v) in obj {
+                     match self.json_to_dsl_value(v.clone()) {
+                         Ok(val) => { dsl_map.insert(k.clone(), val); },
+                         Err(_) => { success = false; break; }
+                     }
+                 }
+                 if success {
+                     prop.set_value(dsl_map);
+                     return Ok(());
+                 }
+             }
+        }
         
         // If no type matches, try to create a new property with the value
         if let Ok(float_val) = serde_json::from_value::<f64>(json_value.clone()) {
@@ -1386,39 +1662,77 @@ impl DSLReactiveProperty for CommonReactiveProperty {
             let _prop = self.engine.define_property(&self.name, bool_val);
             return Ok(());
         }
+
+        // Try creating complex properties
+        if let serde_json::Value::Array(arr) = &json_value {
+             let dsl_list: Result<Vec<DSLValue>, _> = arr.iter()
+                 .map(|v| self.json_to_dsl_value(v.clone()))
+                 .collect();
+             if let Ok(list) = dsl_list {
+                 let _prop = self.engine.define_property(&self.name, list);
+                 return Ok(());
+             }
+        }
+
+        if let serde_json::Value::Object(obj) = &json_value {
+             let mut dsl_map = HashMap::new();
+             let mut success = true;
+             for (k, v) in obj {
+                 match self.json_to_dsl_value(v.clone()) {
+                     Ok(val) => { dsl_map.insert(k.clone(), val); },
+                     Err(_) => { success = false; break; }
+                 }
+             }
+             if success {
+                 let _prop = self.engine.define_property(&self.name, dsl_map);
+                 return Ok(());
+             }
+        }
         
         Err(anyhow::anyhow!("Unable to set value for property {}", self.name))
     }
 
-    async fn subscribe(&self, callback: Box<dyn Fn(DSLValue) -> Result<(), anyhow::Error> + Send + Sync>) -> Result<(), anyhow::Error> {
-        // To implement proper subscription, we need to create a reactive computation
+    async fn subscribe(&self, callback: Box<dyn Fn(DSLValue, DSLValue) -> Result<(), anyhow::Error> + Send + Sync>) -> Result<(), anyhow::Error> {
+        // To implement proper subscription with old and new values, we need to create a reactive computation
         // that depends on this property and executes the callback when the property changes.
         
-        // First, get the current value to determine the type
+        // First, get the current value to determine the type and use it as initial old value
         let current_value = self.get_value().await?;
         
         // Create a simple reactive computation that will execute when the property changes
-        match current_value {
+        match current_value.clone() {
             DSLValue::Integer(initial_val) => {
                 if let Ok(prop) = self.engine.get_property::<i64>(&self.name) {
-                    // Create a reactive computation that depends on this property
+                    // Use RwLock to store the previous value
+                    let old_value = Arc::new(RwLock::new(initial_val));
                     let computation = Computation::new(
                         format!("{}_subscription_{}", self.name, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()),
                         {
                             let prop_clone = prop.clone();
+                            let old_value_clone = old_value.clone();
                             let callback_clone = Arc::new(callback);
                             let name_clone = self.name.clone();
                             move || {
                                 let prop_inner = prop_clone.clone();
+                                let old_value_inner = old_value_clone.clone();
                                 let callback_inner = callback_clone.clone();
                                 let name_inner = name_clone.clone();
                                 Box::pin(async move {
-                                    let value = prop_inner.get_value();
-                                    let dsl_value = DSLValue::Integer(value);
-                                    if let Err(e) = callback_inner(dsl_value) {
+                                    let new_val = prop_inner.get_value();
+                                    let old_val = {
+                                        let mut guard = old_value_inner.write().await;
+                                        let old_val = *guard;
+                                        *guard = new_val;
+                                        old_val
+                                    };
+                                    
+                                    let dsl_new_val = DSLValue::Integer(new_val);
+                                    let dsl_old_val = DSLValue::Integer(old_val);
+                                    
+                                    if let Err(e) = callback_inner(dsl_old_val, dsl_new_val) {
                                         eprintln!("Error in subscription callback for property '{}': {}", name_inner, e);
                                     }
-                                    Ok(anyvalue_from(value))
+                                    Ok(anyvalue_from(new_val))
                                 })
                             }
                         },
@@ -1432,23 +1746,35 @@ impl DSLReactiveProperty for CommonReactiveProperty {
             },
             DSLValue::Float(initial_val) => {
                 if let Ok(prop) = self.engine.get_property::<f64>(&self.name) {
+                    let old_value = Arc::new(RwLock::new(initial_val));
                     let computation = Computation::new(
                         format!("{}_subscription_{}", self.name, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()),
                         {
                             let prop_clone = prop.clone();
+                            let old_value_clone = old_value.clone();
                             let callback_clone = Arc::new(callback);
                             let name_clone = self.name.clone();
                             move || {
                                 let prop_inner = prop_clone.clone();
+                                let old_value_inner = old_value_clone.clone();
                                 let callback_inner = callback_clone.clone();
                                 let name_inner = name_clone.clone();
                                 Box::pin(async move {
-                                    let value = prop_inner.get_value();
-                                    let dsl_value = DSLValue::Float(value);
-                                    if let Err(e) = callback_inner(dsl_value) {
+                                    let new_val = prop_inner.get_value();
+                                    let old_val = {
+                                        let mut guard = old_value_inner.write().await;
+                                        let old_val = *guard;
+                                        *guard = new_val;
+                                        old_val
+                                    };
+                                    
+                                    let dsl_new_val = DSLValue::Float(new_val);
+                                    let dsl_old_val = DSLValue::Float(old_val);
+                                    
+                                    if let Err(e) = callback_inner(dsl_old_val, dsl_new_val) {
                                         eprintln!("Error in subscription callback for property '{}': {}", name_inner, e);
                                     }
-                                    Ok(anyvalue_from(value))
+                                    Ok(anyvalue_from(new_val))
                                 })
                             }
                         },
@@ -1461,23 +1787,35 @@ impl DSLReactiveProperty for CommonReactiveProperty {
             },
             DSLValue::String(initial_val) => {
                 if let Ok(prop) = self.engine.get_property::<String>(&self.name) {
+                    let old_value = Arc::new(RwLock::new(initial_val.clone()));
                     let computation = Computation::new(
                         format!("{}_subscription_{}", self.name, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()),
                         {
                             let prop_clone = prop.clone();
+                            let old_value_clone = old_value.clone();
                             let callback_clone = Arc::new(callback);
                             let name_clone = self.name.clone();
                             move || {
                                 let prop_inner = prop_clone.clone();
+                                let old_value_inner = old_value_clone.clone();
                                 let callback_inner = callback_clone.clone();
                                 let name_inner = name_clone.clone();
                                 Box::pin(async move {
-                                    let value = prop_inner.get_value();
-                                    let dsl_value = DSLValue::String(value.clone());
-                                    if let Err(e) = callback_inner(dsl_value) {
+                                    let new_val = prop_inner.get_value();
+                                    let old_val = {
+                                        let mut guard = old_value_inner.write().await;
+                                        let old_val = guard.clone();
+                                        *guard = new_val.clone();
+                                        old_val
+                                    };
+                                    
+                                    let dsl_new_val = DSLValue::String(new_val.clone());
+                                    let dsl_old_val = DSLValue::String(old_val.clone());
+                                    
+                                    if let Err(e) = callback_inner(dsl_old_val, dsl_new_val) {
                                         eprintln!("Error in subscription callback for property '{}': {}", name_inner, e);
                                     }
-                                    Ok(anyvalue_from(value))
+                                    Ok(anyvalue_from(new_val))
                                 })
                             }
                         },
@@ -1510,6 +1848,31 @@ impl DSLReactiveProperty for CommonReactiveProperty {
     
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+    
+    async fn subscribe_with_context(&self, callback: Box<dyn Fn(DSLValue, DSLValue) -> Result<(), anyhow::Error> + Send + Sync>) -> Result<(), anyhow::Error> {
+        // subscribe_with_context is the same as subscribe now that both take (old, new) values
+        self.subscribe(callback).await
+    }
+    
+    async fn unsubscribe(&self, _callback_id: usize) -> Result<(), anyhow::Error> {
+        // For now, this is a no-op
+        Ok(())
+    }
+    
+    fn has_subscribers(&self) -> bool {
+        // For now, return false
+        false
+    }
+    
+    fn subscriber_count(&self) -> usize {
+        // For now, return 0
+        0
+    }
+    
+    fn timestamp(&self) -> std::time::SystemTime {
+        // Return current time
+        std::time::SystemTime::now()
     }
 }
 

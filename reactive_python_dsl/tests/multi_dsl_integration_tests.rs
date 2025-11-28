@@ -5,7 +5,8 @@ use tokio;
 
 // Import runtimes from other crates
 use reactive_javascript_dsl::{JavaScriptRuntime, JavaScriptBridge};
-use reactive_lua_dsl::{LuaRuntime, LuaBridge};
+use reactive_lua_dsl::{LuaBridge};
+use reactive_lua_dsl::create_lua_runtime;
 use reactive_python_dsl::{PythonRuntime, CommonReactiveProperty, PythonBridge};
 
 #[tokio::test]
@@ -76,7 +77,7 @@ async fn test_javascript_dsl_reactive_integration() {
 #[tokio::test]
 async fn test_lua_dsl_reactive_integration() {
     let engine = Arc::new(ReactiveEngine::new());
-    let runtime = LuaRuntime::new(engine.clone()).unwrap();
+    let runtime = create_lua_runtime(engine.clone());
     
     // Test property creation and interaction
     let initial_value = reactive_dsl_traits::DSLValue::String("hello".to_string());
@@ -120,7 +121,7 @@ async fn test_multi_dsl_container_operations() {
     container.add_runtime(Arc::clone(&js_runtime)).unwrap();
     
     // Add Lua runtime
-    let lua_runtime = Arc::new(LuaRuntime::new(Arc::clone(&engine)).unwrap()) as DSLRuntimeRef;
+    let lua_runtime = create_lua_runtime(Arc::clone(&engine));
     container.add_runtime(Arc::clone(&lua_runtime)).unwrap();
     
     // Add corresponding bridges
@@ -223,7 +224,7 @@ async fn test_complex_multi_dsl_workflow() {
     container.add_runtime(Arc::clone(&js_runtime)).unwrap();
     
     // Add Lua runtime
-    let lua_runtime = Arc::new(LuaRuntime::new(Arc::clone(&engine)).unwrap()) as DSLRuntimeRef;
+    let lua_runtime = create_lua_runtime(Arc::clone(&engine));
     container.add_runtime(Arc::clone(&lua_runtime)).unwrap();
     
     // Add corresponding bridges
@@ -357,7 +358,7 @@ async fn test_dsl_error_handling() {
     }
     
     // Test Lua error handling
-    let lua_runtime = LuaRuntime::new(engine.clone()).unwrap();
+    let lua_runtime = create_lua_runtime(engine.clone());
     match lua_runtime.execute_code("local x = invalid_function()").await {
         Ok(_) => panic!("Should have failed to execute invalid Lua code"),
         Err(e) => {

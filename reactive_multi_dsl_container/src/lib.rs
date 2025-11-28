@@ -151,7 +151,7 @@ impl ReactiveMultiDSLContainer {
     /// Initialize the Lua runtime and add it to the container
     fn initialize_lua_runtime(&mut self, engine: Arc<ReactiveEngine>) -> Result<(), anyhow::Error> {
         let lua_runtime = Arc::new(
-            reactive_lua_dsl::LuaRuntime::new(engine.clone())?
+            reactive_lua_dsl::LuaReactiveRuntime::new(engine.clone())
         ) as DSLRuntimeRef;
         
         self.runtimes.insert("lua".to_string(), lua_runtime.clone());

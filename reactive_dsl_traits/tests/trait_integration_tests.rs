@@ -29,7 +29,7 @@ impl DSLReactiveProperty for MockReactiveProperty {
         Ok(())
     }
 
-    async fn subscribe(&self, _callback: Box<dyn Fn(DSLValue) -> Result<(), anyhow::Error> + Send + Sync>) -> Result<(), anyhow::Error> {
+    async fn subscribe(&self, _callback: Box<dyn Fn(DSLValue, DSLValue) -> Result<(), anyhow::Error> + Send + Sync>) -> Result<(), anyhow::Error> {
         // Mock subscription
         Ok(())
     }
@@ -44,6 +44,31 @@ impl DSLReactiveProperty for MockReactiveProperty {
     
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+    
+    async fn subscribe_with_context(&self, _callback: Box<dyn Fn(DSLValue, DSLValue) -> Result<(), anyhow::Error> + Send + Sync>) -> Result<(), anyhow::Error> {
+        // Mock subscription with context
+        Ok(())
+    }
+    
+    async fn unsubscribe(&self, _callback_id: usize) -> Result<(), anyhow::Error> {
+        // Mock unsubscribe
+        Ok(())
+    }
+    
+    fn has_subscribers(&self) -> bool {
+        // Mock has subscribers
+        false
+    }
+    
+    fn subscriber_count(&self) -> usize {
+        // Mock subscriber count
+        0
+    }
+    
+    fn timestamp(&self) -> std::time::SystemTime {
+        // Mock timestamp
+        std::time::SystemTime::now()
     }
 }
 
@@ -235,6 +260,64 @@ async fn test_mock_container_operations() {
     
         async fn get_all_computations(&self) -> Result<HashMap<String, DSLComputationRef>, anyhow::Error> {
             Ok(HashMap::new())
+        }
+    
+        async fn mark_computation_dirty(&self, _computation_name: &str) -> Result<(), anyhow::Error> {
+            Ok(())
+        }
+
+        fn is_computation_dirty(&self, _computation_name: &str) -> bool {
+            false
+        }
+
+        async fn get_computation_result(&self, _computation_name: &str) -> Result<DSLValue, anyhow::Error> {
+            Err(anyhow::anyhow!("Not implemented in mock"))
+        }
+
+        async fn get_computation_exception(&self, _computation_name: &str) -> Result<Option<String>, anyhow::Error> {
+            Ok(None)
+        }
+
+        async fn swap_dependencies(&self, _old_property: &str, _new_property: &str) -> Result<(), anyhow::Error> {
+            Ok(())
+        }
+
+        async fn bind_input_stream(&self, _property_name: &str, _data_source: Box<dyn DataSource>) -> Result<(), anyhow::Error> {
+            Ok(())
+        }
+
+        async fn rebind_computation(&self, _computation_name: &str, _new_dependencies: &[String]) -> Result<(), anyhow::Error> {
+            Ok(())
+        }
+
+        async fn get_property_dependents(&self, _property_name: &str) -> Result<Vec<String>, anyhow::Error> {
+            Ok(vec![])
+        }
+
+        async fn get_computation_dependencies(&self, _computation_name: &str) -> Result<Vec<String>, anyhow::Error> {
+            Ok(vec![])
+        }
+
+        async fn cancel_computation(&self, _computation_name: &str) -> Result<(), anyhow::Error> {
+            Ok(())
+        }
+
+        async fn set_hang_timeout(&self, _computation_name: &str, _timeout: std::time::Duration) -> Result<(), anyhow::Error> {
+            Ok(())
+        }
+
+        async fn check_hang(&self, _computation_name: &str) -> Result<bool, anyhow::Error> {
+            Ok(false)
+        }
+
+        async fn get_execution_stats(&self, _computation_name: &str) -> Result<ExecutionStats, anyhow::Error> {
+            Ok(ExecutionStats {
+                execution_count: 0,
+                last_execution_time: None,
+                average_execution_time: None,
+                last_error: None,
+                consecutive_error_count: 0,
+            })
         }
     }
     

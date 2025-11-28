@@ -1,0 +1,19 @@
+[package]
+name = "reactive_lua_extension"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+mlua = { version = "0.10", features = ["lua54", "async", "vendored"] }
+reactive_dsl_traits = { path = "../reactive_dsl_traits" }
+reactive_trio = { path = "../reactive_trio" }
+reactive_lua_dsl = { path = "../reactive_lua_dsl" }
+tokio = { version = "1.48", features = ["full"] }
+async-trait = "0.1"
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[[example]]
+name = "demo_r_api_usage_lua"
+path = "examples/demo_r_api_usage.rs"
