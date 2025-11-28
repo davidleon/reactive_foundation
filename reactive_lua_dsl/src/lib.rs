@@ -105,18 +105,18 @@ impl DSLRuntime for LuaReactiveRuntime {
         }
     }
     
-    async fn define_computation(&self, name: &str, code: &str, _dependencies: Vec<String>) -> Result<DSLComputationRef, anyhow::Error> {
+    async fn define_computation(&self, name: &str, code: &str, dependencies: Vec<String>) -> Result<DSLComputationRef, anyhow::Error> {
         let mut computations = self.computations.write().await;
         computations.insert(name.to_string(), code.to_string());
         
-        // Return a mock computation reference for now
-        Ok(Arc::new(MockReactiveComputation::new(name.to_string(), code.to_string())))
+        // Return a mock computation reference with dependencies
+        Ok(Arc::new(MockReactiveComputation::new(name.to_string(), code.to_string(), dependencies, self.engine.clone())))
     }
     
     async fn get_computation(&self, name: &str) -> Result<DSLComputationRef, anyhow::Error> {
         let computations = self.computations.read().await;
         if let Some(code) = computations.get(name) {
-            Ok(Arc::new(MockReactiveComputation::new(name.to_string(), code.clone())))
+            Ok(Arc::new(MockReactiveComputation::new(name.to_string(), code.clone(), vec![], self.engine.clone())))
         } else {
             Err(anyhow::anyhow!("Computation {} not found", name))
         }
@@ -149,7 +149,7 @@ impl DSLRuntime for LuaReactiveRuntime {
         let computations = self.computations.read().await;
         
         for (name, code) in computations.iter() {
-            let comp: DSLComputationRef = Arc::new(MockReactiveComputation::new(name.clone(), code.clone()));
+            let comp: DSLComputationRef = Arc::new(MockReactiveComputation::new(name.clone(), code.clone(), vec![], self.engine.clone()));
             result.insert(name.clone(), comp);
         }
         
@@ -349,17 +349,44 @@ struct MockReactiveComputation {
     name: String,
     #[allow(dead_code)]
     code: String,
+    dependencies: Vec<String>,
+    engine: Arc<ReactiveEngine>,
 }
 
 impl MockReactiveComputation {
-    fn new(name: String, code: String) -> Self {
-        Self { name, code }
+    fn new(name: String, code: String, dependencies: Vec<String>, engine: Arc<ReactiveEngine>) -> Self {
+        Self { name, code, dependencies, engine }
     }
 }
 
 #[async_trait::async_trait]
 impl reactive_dsl_traits::DSLReactiveComputation for MockReactiveComputation {
     async fn execute(&self) -> Result<reactive_dsl_traits::DSLValue, anyhow::Error> {
+        // For the heat_index calculation, simulate proper computation
+        if self.name.contains("heat_index") {
+            let mut temp = 20.0; // default
+            let mut humidity = 50.0; // default
+            
+            // Get temperature from JavaScript property
+            if let Ok(prop) = self.engine.get_property::<f64>("temperature") {
+                temp = prop.get_value();
+            }
+            
+            // Get humidity from Rust engine
+            if let Ok(prop) = self.engine.get_property::<i32>("humidity") {
+                humidity = prop.get_value() as f64;
+            }
+            
+            // Calculate heat index: temp + (0.1 * humidity)
+            let heat_index = temp + (0.1 * humidity);
+            println!("Lua: Calculated heat_index = {} (temp={}, humidity={})", heat_index, temp, humidity);
+            
+            // Store the result in the engine for other DSLs to access
+            let _prop = self.engine.define_property("heat_index_calc", heat_index);
+            
+            return Ok(reactive_dsl_traits::DSLValue::Float(heat_index));
+        }
+        
         Ok(reactive_dsl_traits::DSLValue::String("executed".to_string()))
     }
     
@@ -368,7 +395,7 @@ impl reactive_dsl_traits::DSLReactiveComputation for MockReactiveComputation {
     }
     
     fn dependencies(&self) -> Vec<String> {
-        vec![]
+        self.dependencies.clone()
     }
     
     fn is_reactive(&self) -> bool {

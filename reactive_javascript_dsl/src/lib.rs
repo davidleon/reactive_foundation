@@ -160,12 +160,12 @@ var console = {
         // Convert the result to DSLValue
         // We'll use a helper function to convert the JS value to DSLValue
         // Since we can't create a new runtime here, we'll implement the conversion directly
-        match result {
-            QuickJsValue::Null | QuickJsValue::Undefined => Ok(DSLValue::Null),
-            QuickJsValue::Bool(b) => Ok(DSLValue::Boolean(b)),
-            QuickJsValue::Int(i) => Ok(DSLValue::Integer(i as i64)),
-            QuickJsValue::Float(f) => Ok(DSLValue::Float(f)),
-            QuickJsValue::String(s) => Ok(DSLValue::String(s)),
+        let dsl_result = match result {
+            QuickJsValue::Null | QuickJsValue::Undefined => DSLValue::Null,
+            QuickJsValue::Bool(b) => DSLValue::Boolean(b),
+            QuickJsValue::Int(i) => DSLValue::Integer(i as i64),
+            QuickJsValue::Float(f) => DSLValue::Float(f),
+            QuickJsValue::String(s) => DSLValue::String(s),
             QuickJsValue::Array(vec) => {
                 let mut result = Vec::new();
                 for item in vec {
@@ -179,7 +179,7 @@ var console = {
                         _ => result.push(DSLValue::String("unsupported_array_item".to_string())),
                     }
                 }
-                Ok(DSLValue::List(result))
+                DSLValue::List(result)
             },
             QuickJsValue::Object(map) => {
                 let mut result = HashMap::new();
@@ -194,10 +194,34 @@ var console = {
                         _ => { result.insert(key, DSLValue::String("unsupported_object_value".to_string())); },
                     }
                 }
-                Ok(DSLValue::Map(result))
+                DSLValue::Map(result)
             },
-            _ => Ok(DSLValue::String(format!("JS Result of {}", self.name))),
+            _ => DSLValue::String(format!("JS Result of {}", self.name)),
+        };
+        
+        // Store the result in the engine for other DSLs to access
+        match &dsl_result {
+            DSLValue::Integer(i) => {
+                let _prop = self.engine.define_property(&self.name, *i);
+            },
+            DSLValue::Float(f) => {
+                let _prop = self.engine.define_property(&self.name, *f);
+            },
+            DSLValue::String(s) => {
+                let _prop = self.engine.define_property(&self.name, s.clone());
+            },
+            DSLValue::Boolean(b) => {
+                let _prop = self.engine.define_property(&self.name, *b);
+            },
+            _ => {
+                // For complex types, convert to JSON string
+                if let Ok(json) = serde_json::to_string(&dsl_result) {
+                    let _prop = self.engine.define_property(&self.name, json);
+                }
+            }
         }
+        
+        Ok(dsl_result)
     }
 
     fn name(&self) -> &str {
