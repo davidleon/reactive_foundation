@@ -350,10 +350,95 @@ fn dsl_value_to_json_value(dsl_value: DSLValue) -> serde_json::Value {
 }
 
 // Lua API registration function for embedded Lua
+/// Create the RAPI table with all reactive API functions
+fn create_rapi_table(lua: &Lua) -> LuaResult<LuaTable> {
+    let rapi = lua.create_table()?;
+    
+    // Property Management
+    rapi.set("defineProperty", lua.create_function(lua_rapi_define_property)?)?;
+    rapi.set("getProperty", lua.create_function(lua_rapi_get_property)?)?;
+    rapi.set("setProperty", lua.create_function(lua_rapi_set_property)?)?;
+    rapi.set("getAllProperties", lua.create_function(lua_rapi_get_all_properties)?)?;
+    rapi.set("deleteProperty", lua.create_function(lua_rapi_delete_property)?)?;
+    rapi.set("subscribeToProperty", lua.create_function(lua_rapi_subscribe_to_property)?)?;
+    
+    // Computation Management
+    rapi.set("defineComputation", lua.create_function(lua_rapi_define_computation)?)?;
+    rapi.set("getComputation", lua.create_function(lua_rapi_get_computation)?)?;
+    rapi.set("markComputationDirty", lua.create_function(lua_rapi_mark_computation_dirty)?)?;
+    rapi.set("isComputationDirty", lua.create_function(lua_rapi_is_computation_dirty)?)?;
+    rapi.set("executeComputation", lua.create_function(lua_rapi_execute_computation)?)?;
+    rapi.set("getComputationResult", lua.create_function(lua_rapi_get_computation_result)?)?;
+    rapi.set("getComputationException", lua.create_function(lua_rapi_get_computation_exception)?)?;
+    rapi.set("cancelComputation", lua.create_function(lua_rapi_cancel_computation)?)?;
+    rapi.set("getExecutionStats", lua.create_function(lua_rapi_get_execution_stats)?)?;
+    
+    // Lifecycle Management
+    rapi.set("getComputationChain", lua.create_function(lua_rapi_get_computation_chain)?)?;
+    rapi.set("getAllComputations", lua.create_function(lua_rapi_get_all_computations)?)?;
+    rapi.set("getComputationDependencies", lua.create_function(lua_rapi_get_computation_dependencies)?)?;
+    rapi.set("getPropertyDependents", lua.create_function(lua_rapi_get_property_dependents)?)?;
+    rapi.set("swapDependencies", lua.create_function(lua_rapi_swap_dependencies)?)?;
+    rapi.set("rebindComputation", lua.create_function(lua_rapi_rebind_computation)?)?;
+    
+    // Performance & Resource Management
+    rapi.set("throttleComputation", lua.create_function(lua_rapi_throttle_computation)?)?;
+    rapi.set("debounceComputation", lua.create_function(lua_rapi_debounce_computation)?)?;
+    rapi.set("setConcurrencyLimit", lua.create_function(lua_rapi_set_concurrency_limit)?)?;
+    rapi.set("setHangTimeout", lua.create_function(lua_rapi_set_hang_timeout)?)?;
+    rapi.set("checkHang", lua.create_function(lua_rapi_check_hang)?)?;
+    rapi.set("setResourceLimit", lua.create_function(lua_rapi_set_resource_limit)?)?;
+    
+    // Snapshot & State Management
+    rapi.set("createSnapshot", lua.create_function(lua_rapi_create_snapshot)?)?;
+    rapi.set("loadSnapshot", lua.create_function(lua_rapi_load_snapshot)?)?;
+    rapi.set("exportSnapshot", lua.create_function(lua_rapi_export_snapshot)?)?;
+    rapi.set("importSnapshot", lua.create_function(lua_rapi_import_snapshot)?)?;
+    rapi.set("getPromiseState", lua.create_function(lua_rapi_get_promise_state)?)?;
+    rapi.set("getContextState", lua.create_function(lua_rapi_get_context_state)?)?;
+    rapi.set("setContextState", lua.create_function(lua_rapi_set_context_state)?)?;
+    
+    // Error Handling & Recovery
+    rapi.set("defineComputationWithFallback", lua.create_function(lua_rapi_define_computation_with_fallback)?)?;
+    rapi.set("setErrorHandler", lua.create_function(lua_rapi_set_error_handler)?)?;
+    rapi.set("setErrorPropagation", lua.create_function(lua_rapi_set_error_propagation)?)?;
+    rapi.set("setRecoveryStrategy", lua.create_function(lua_rapi_set_recovery_strategy)?)?;
+    rapi.set("handleExceptionGroup", lua.create_function(lua_rapi_handle_exception_group)?)?;
+    rapi.set("getHangReport", lua.create_function(lua_rapi_get_hang_report)?)?;
+    
+    // Advanced Reactive Patterns
+    rapi.set("pipe", lua.create_function(lua_rapi_pipe)?)?;
+    rapi.set("effect", lua.create_function(lua_rapi_effect)?)?;
+    rapi.set("watch", lua.create_function(lua_rapi_watch)?)?;
+    rapi.set("combine", lua.create_function(lua_rapi_combine)?)?;
+    rapi.set("conditionalCompute", lua.create_function(lua_rapi_conditional_compute)?)?;
+    rapi.set("fireAndForget", lua.create_function(lua_rapi_fire_and_forget)?)?;
+    
+    // Batch & Transaction Operations
+    rapi.set("batchUpdate", lua.create_function(lua_rapi_batch_update)?)?;
+    rapi.set("startTransaction", lua.create_function(lua_rapi_start_transaction)?)?;
+    rapi.set("commitTransaction", lua.create_function(lua_rapi_commit_transaction)?)?;
+    rapi.set("rollbackTransaction", lua.create_function(lua_rapi_rollback_transaction)?)?;
+    rapi.set("atomicSwap", lua.create_function(lua_rapi_atomic_swap)?)?;
+    
+    Ok(rapi)
+}
+
 pub fn register_reactive_api(lua: &Lua) -> LuaResult<LuaTable> {
     // Create the exports table
     let exports = lua.create_table()?;
 
+    // Register the functions
+    // exports.set("get_property", lua_get_property)?;
+    // exports.set("set_property", lua_set_property)?;
+    // exports.set("execute_code", lua_execute_code)?;
+    // exports.set("create_reactive_dict", lua_create_reactive_dict)?;
+    // exports.set("get_reactive_dict", lua_get_reactive_dict)?;
+    
+    // Register RAPI functions
+    let rapi = create_rapi_table(lua)?;
+    exports.set("RAPI", rapi)?;
+    
     // Register the R (ReactiveObject) equivalent
     let reactive_obj = lua.create_table()?;
     
@@ -796,13 +881,24 @@ impl ReactiveLuaExtension {
             let lua = Lua::new();
             
             // Register the reactive API directly
-            let reactive_core = register_reactive_api(&lua)
+            let exports = register_reactive_api(&lua)
                 .map_err(|e| anyhow::anyhow!("Failed to register reactive API: {}", e))?;
             
+            // Debug: check if RAPI exists
+            match exports.get::<LuaTable>("RAPI") {
+                Ok(rapi_table) => {
+                    println!("RAPI table found in exports");
+                    let _ = rapi_table; // Suppress unused warning
+                }
+                Err(_) => {
+                    println!("RAPI table NOT found in exports");
+                }
+            }
+            
             // Set global R and RAPI objects
-            lua.globals().set("R", reactive_core.get("R").unwrap_or_else(|_| lua.create_table().unwrap()))
+            lua.globals().set("R", exports.get("R").unwrap_or_else(|_| lua.create_table().unwrap()))
                 .map_err(|e| anyhow::anyhow!("Failed to set R: {}", e))?;
-            lua.globals().set("RAPI", reactive_core.get("RAPI").unwrap_or_else(|_| lua.create_table().unwrap()))
+            lua.globals().set("RAPI", exports.get("RAPI").unwrap_or_else(|_| lua.create_table().unwrap()))
                 .map_err(|e| anyhow::anyhow!("Failed to set RAPI: {}", e))?;
             
             // Execute the provided code
@@ -822,10 +918,21 @@ impl ReactiveLuaExtension {
     
     /// Execute Lua code with reactive objects available using the provided runtime (sync wrapper)
     pub fn execute_with_reactive_objects(&self, code: &str) -> Result<DSLValue, anyhow::Error> {
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        rt.block_on(async {
-            self.execute_with_reactive_objects_async(code).await
-        })
+        // Check if we're already in a tokio runtime
+        if tokio::runtime::Handle::try_current().is_ok() {
+            // We're in a runtime, use block_in_place
+            tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(async {
+                    self.execute_with_reactive_objects_async(code).await
+                })
+            })
+        } else {
+            // Not in a runtime, create a new one
+            let rt = tokio::runtime::Runtime::new().unwrap();
+            rt.block_on(async {
+                self.execute_with_reactive_objects_async(code).await
+            })
+        }
     }
 }
 
@@ -838,4 +945,560 @@ pub fn dsl_value_to_lua_value_helper(lua: &Lua, value: DSLValue) -> Result<LuaVa
 #[allow(dead_code)]
 pub fn lua_value_to_dsl_value_helper(value: LuaValue) -> Result<DSLValue, anyhow::Error> {
     lua_value_to_dsl_value(value)
+}
+
+// ==================== RAPI Property Management Functions ====================
+
+fn lua_rapi_define_property(lua: &Lua, (name, value): (String, LuaValue)) -> LuaResult<bool> {
+    let runtime = get_runtime_from_lua(lua)?;
+    let dsl_value = lua_value_to_dsl_value(value)
+        .map_err(|e| LuaError::external(format!("Failed to convert Lua value: {}", e)))?;
+    
+    TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                runtime.define_property(&name, dsl_value).await
+                    .map_err(|e| LuaError::external(format!("Failed to define property: {}", e)))?;
+                Ok(true)
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })
+}
+
+fn lua_rapi_get_property(lua: &Lua, name: String) -> LuaResult<LuaValue> {
+    let dsl_value = get_property_impl(name)
+        .map_err(|e| LuaError::external(format!("Failed to get property: {}", e)))?;
+    dsl_value_to_lua_value(lua, dsl_value)
+        .map_err(|e| LuaError::external(format!("Failed to convert DSL value: {}", e)))
+}
+
+fn lua_rapi_set_property(lua: &Lua, (name, value): (String, LuaValue)) -> LuaResult<bool> {
+    let runtime = get_runtime_from_lua(lua)?;
+    let dsl_value = lua_value_to_dsl_value(value)
+        .map_err(|e| LuaError::external(format!("Failed to convert Lua value: {}", e)))?;
+    
+    TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                let prop = runtime.get_property(&name).await
+                    .map_err(|e| LuaError::external(format!("Property not found: {}", e)))?;
+                prop.set_value(dsl_value).await
+                    .map_err(|e| LuaError::external(format!("Failed to set property: {}", e)))?;
+                Ok(true)
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })
+}
+
+fn lua_rapi_get_all_properties(lua: &Lua, _: ()) -> LuaResult<LuaTable> {
+    let runtime = get_runtime_from_lua(lua)?;
+    let properties = TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                runtime.get_all_properties().await
+                    .map_err(|e| LuaError::external(format!("Failed to get properties: {}", e)))
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })?;
+    
+    let result = lua.create_table()?;
+    for (name, _prop) in properties {
+        let value = get_property_impl(name.clone())
+            .map_err(|e| LuaError::external(format!("Failed to get property value: {}", e)))?;
+        let lua_value = dsl_value_to_lua_value(lua, value)
+            .map_err(|e| LuaError::external(format!("Failed to convert DSL value: {}", e)))?;
+        result.set(name, lua_value)?;
+    }
+    Ok(result)
+}
+
+fn lua_rapi_delete_property(_lua: &Lua, name: String) -> LuaResult<bool> {
+    // For now, return a placeholder implementation
+    // In a full implementation, this would remove the property from the engine
+    println!("RAPI.deleteProperty('{}') - not fully implemented", name);
+    Ok(true)
+}
+
+fn lua_rapi_subscribe_to_property(_lua: &Lua, (name, _callback): (String, LuaFunction)) -> LuaResult<bool> {
+    // Note: LuaFunction is not Send + Sync, so we can't use it in async callbacks
+    // For now, we'll just log the subscription
+    println!("RAPI.subscribeToProperty('{}') - subscription mechanism not fully implemented due to Lua thread safety", name);
+    Ok(true)
+}
+
+// ==================== RAPI Computation Management Functions ====================
+
+fn lua_rapi_define_computation(lua: &Lua, (name, code, dependencies, _options): (String, String, Option<Vec<String>>, Option<LuaTable>)) -> LuaResult<bool> {
+    let runtime = get_runtime_from_lua(lua)?;
+    let deps = dependencies.unwrap_or_default();
+    
+    TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                runtime.define_computation(&name, &code, deps).await
+                    .map_err(|e| LuaError::external(format!("Failed to define computation: {}", e)))?;
+                Ok(true)
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })
+}
+
+fn lua_rapi_get_computation(lua: &Lua, name: String) -> LuaResult<LuaTable> {
+    let runtime = get_runtime_from_lua(lua)?;
+    let _computation = TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                runtime.get_computation(&name).await
+                    .map_err(|e| LuaError::external(format!("Computation not found: {}", e)))
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })?;
+    
+    // Return a proxy table representing the computation
+    let proxy = lua.create_table()?;
+    proxy.set("name", name.clone())?;
+    let name_clone = name.clone();
+    proxy.set("execute", lua.create_function(move |lua, _: ()| -> LuaResult<LuaValue> {
+        lua_rapi_execute_computation(lua, name_clone.clone())
+    })?)?;
+    Ok(proxy)
+}
+
+fn lua_rapi_mark_computation_dirty(lua: &Lua, name: String) -> LuaResult<bool> {
+    let runtime = get_runtime_from_lua(lua)?;
+    
+    TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                runtime.mark_computation_dirty(&name).await
+                    .map_err(|e| LuaError::external(format!("Failed to mark computation dirty: {}", e)))?;
+                Ok(true)
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })
+}
+
+fn lua_rapi_is_computation_dirty(lua: &Lua, name: String) -> LuaResult<bool> {
+    let runtime = get_runtime_from_lua(lua)?;
+    let is_dirty = runtime.is_computation_dirty(&name);
+    Ok(is_dirty)
+}
+
+fn lua_rapi_execute_computation(lua: &Lua, name: String) -> LuaResult<LuaValue> {
+    let runtime = get_runtime_from_lua(lua)?;
+    
+    let result = TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                let computation = runtime.get_computation(&name).await
+                    .map_err(|e| LuaError::external(format!("Computation not found: {}", e)))?;
+                computation.execute().await
+                    .map_err(|e| LuaError::external(format!("Failed to execute computation: {}", e)))
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })?;
+    
+    dsl_value_to_lua_value(lua, result)
+        .map_err(|e| LuaError::external(format!("Failed to convert result: {}", e)))
+}
+
+fn lua_rapi_get_computation_result(lua: &Lua, name: String) -> LuaResult<LuaValue> {
+    let runtime = get_runtime_from_lua(lua)?;
+    
+    let result = TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                let computation = runtime.get_computation(&name).await
+                    .map_err(|e| LuaError::external(format!("Computation not found: {}", e)))?;
+                computation.get_result()
+                    .map_err(|e| LuaError::external(format!("Failed to get result: {}", e)))
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })?;
+    
+    dsl_value_to_lua_value(lua, result)
+        .map_err(|e| LuaError::external(format!("Failed to convert result: {}", e)))
+}
+
+fn lua_rapi_get_computation_exception(lua: &Lua, name: String) -> LuaResult<Option<String>> {
+    let runtime = get_runtime_from_lua(lua)?;
+    
+    TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                let computation = runtime.get_computation(&name).await
+                    .map_err(|e| LuaError::external(format!("Computation not found: {}", e)))?;
+                computation.get_exception()
+                    .map_err(|e| LuaError::external(format!("Failed to get exception: {}", e)))
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })
+}
+
+fn lua_rapi_cancel_computation(lua: &Lua, name: String) -> LuaResult<bool> {
+    let runtime = get_runtime_from_lua(lua)?;
+    
+    TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                let computation = runtime.get_computation(&name).await
+                    .map_err(|e| LuaError::external(format!("Computation not found: {}", e)))?;
+                computation.cancel().await
+                    .map_err(|e| LuaError::external(format!("Failed to cancel computation: {}", e)))?;
+                Ok(true)
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })
+}
+
+fn lua_rapi_get_execution_stats(lua: &Lua, name: String) -> LuaResult<LuaTable> {
+    let runtime = get_runtime_from_lua(lua)?;
+    
+    let stats = TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                let computation = runtime.get_computation(&name).await
+                    .map_err(|e| LuaError::external(format!("Computation not found: {}", e)))?;
+                Ok(computation.execution_stats())
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })?;
+    
+    let result = lua.create_table()?;
+    result.set("execution_count", stats.execution_count)?;
+    if let Some(time) = stats.last_execution_time {
+        result.set("last_execution_time", time.as_millis())?;
+    }
+    if let Some(avg) = stats.average_execution_time {
+        result.set("average_execution_time", avg.as_millis())?;
+    }
+    if let Some(error) = &stats.last_error {
+        result.set("last_error", error.clone())?;
+    }
+    result.set("consecutive_error_count", stats.consecutive_error_count)?;
+    Ok(result)
+}
+
+// ==================== RAPI Lifecycle Management Functions ====================
+
+fn lua_rapi_get_computation_chain(lua: &Lua, name: String) -> LuaResult<LuaTable> {
+    let runtime = get_runtime_from_lua(lua)?;
+    
+    let chain = TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                let computation = runtime.get_computation(&name).await
+                    .map_err(|e| LuaError::external(format!("Computation not found: {}", e)))?;
+                Ok(computation.get_dependents())
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })?;
+    
+    let result = lua.create_table()?;
+    for (i, dep) in chain.iter().enumerate() {
+        result.set(i + 1, dep.clone())?;
+    }
+    Ok(result)
+}
+
+fn lua_rapi_get_all_computations(lua: &Lua, _: ()) -> LuaResult<LuaTable> {
+    let runtime = get_runtime_from_lua(lua)?;
+    
+    let computations = TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                runtime.get_all_computations().await
+                    .map_err(|e| LuaError::external(format!("Failed to get computations: {}", e)))
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })?;
+    
+    let result = lua.create_table()?;
+    for (name, _comp) in computations {
+        result.set(name, true)?;
+    }
+    Ok(result)
+}
+
+fn lua_rapi_get_computation_dependencies(lua: &Lua, name: String) -> LuaResult<LuaTable> {
+    let runtime = get_runtime_from_lua(lua)?;
+    
+    let dependencies = TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                let computation = runtime.get_computation(&name).await
+                    .map_err(|e| LuaError::external(format!("Computation not found: {}", e)))?;
+                Ok(computation.dependencies())
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })?;
+    
+    let result = lua.create_table()?;
+    for (i, dep) in dependencies.iter().enumerate() {
+        result.set(i + 1, dep.clone())?;
+    }
+    Ok(result)
+}
+
+fn lua_rapi_get_property_dependents(lua: &Lua, name: String) -> LuaResult<LuaTable> {
+    // Placeholder implementation
+    let result = lua.create_table()?;
+    println!("RAPI.getPropertyDependents('{}') - not fully implemented", name);
+    Ok(result)
+}
+
+fn lua_rapi_swap_dependencies(lua: &Lua, (old_prop, new_prop): (String, String)) -> LuaResult<bool> {
+    let runtime = get_runtime_from_lua(lua)?;
+    
+    TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                runtime.swap_dependencies(&old_prop, &new_prop).await
+                    .map_err(|e| LuaError::external(format!("Failed to swap dependencies: {}", e)))?;
+                Ok(true)
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })
+}
+
+fn lua_rapi_rebind_computation(lua: &Lua, (name, new_dependencies): (String, Vec<String>)) -> LuaResult<bool> {
+    let runtime = get_runtime_from_lua(lua)?;
+    
+    TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                runtime.rebind_computation(&name, &new_dependencies).await
+                    .map_err(|e| LuaError::external(format!("Failed to rebind computation: {}", e)))?;
+                Ok(true)
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })
+}
+
+// ==================== RAPI Performance & Resource Management Functions ====================
+
+fn lua_rapi_throttle_computation(_lua: &Lua, (name, interval): (String, u64)) -> LuaResult<bool> {
+    println!("RAPI.throttleComputation('{}', {}) - not fully implemented", name, interval);
+    Ok(true)
+}
+
+fn lua_rapi_debounce_computation(_lua: &Lua, (name, delay): (String, u64)) -> LuaResult<bool> {
+    println!("RAPI.debounceComputation('{}', {}) - not fully implemented", name, delay);
+    Ok(true)
+}
+
+fn lua_rapi_set_concurrency_limit(_lua: &Lua, limit: u32) -> LuaResult<bool> {
+    println!("RAPI.setConcurrencyLimit({}) - not fully implemented", limit);
+    Ok(true)
+}
+
+fn lua_rapi_set_hang_timeout(_lua: &Lua, (name, timeout): (String, u64)) -> LuaResult<bool> {
+    println!("RAPI.setHangTimeout('{}', {}) - not fully implemented", name, timeout);
+    Ok(true)
+}
+
+fn lua_rapi_check_hang(_lua: &Lua, name: String) -> LuaResult<bool> {
+    println!("RAPI.checkHang('{}') - not fully implemented", name);
+    Ok(false)
+}
+
+fn lua_rapi_set_resource_limit(_lua: &Lua, (resource, limit): (String, u64)) -> LuaResult<bool> {
+    println!("RAPI.setResourceLimit('{}', {}) - not fully implemented", resource, limit);
+    Ok(true)
+}
+
+// ==================== RAPI Snapshot & State Management Functions ====================
+
+fn lua_rapi_create_snapshot(lua: &Lua, (include_computations,): (Option<bool>,)) -> LuaResult<LuaTable> {
+    let snapshot = lua.create_table()?;
+    snapshot.set("timestamp", std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs())?;
+    snapshot.set("include_computations", include_computations.unwrap_or(true))?;
+    println!("RAPI.createSnapshot() - not fully implemented");
+    Ok(snapshot)
+}
+
+fn lua_rapi_load_snapshot(_lua: &Lua, _snapshot: LuaTable) -> LuaResult<bool> {
+    println!("RAPI.loadSnapshot() - not fully implemented");
+    Ok(true)
+}
+
+fn lua_rapi_export_snapshot(_lua: &Lua, filepath: String) -> LuaResult<bool> {
+    println!("RAPI.exportSnapshot('{}') - not fully implemented", filepath);
+    Ok(true)
+}
+
+fn lua_rapi_import_snapshot(_lua: &Lua, filepath: String) -> LuaResult<bool> {
+    println!("RAPI.importSnapshot('{}') - not fully implemented", filepath);
+    Ok(true)
+}
+
+fn lua_rapi_get_promise_state(lua: &Lua, name: String) -> LuaResult<LuaTable> {
+    let state = lua.create_table()?;
+    let name_clone = name.clone();
+    state.set("name", name_clone)?;
+    state.set("status", "pending")?;
+    println!("RAPI.getPromiseState('{}') - not fully implemented", name);
+    Ok(state)
+}
+
+fn lua_rapi_get_context_state(_lua: &Lua, key: String) -> LuaResult<LuaValue> {
+    println!("RAPI.getContextState('{}') - not fully implemented", key);
+    Ok(LuaValue::Nil)
+}
+
+fn lua_rapi_set_context_state(_lua: &Lua, (key, _value): (String, LuaValue)) -> LuaResult<bool> {
+    println!("RAPI.setContextState('{}', ...) - not fully implemented", key);
+    Ok(true)
+}
+
+// ==================== RAPI Error Handling & Recovery Functions ====================
+
+fn lua_rapi_define_computation_with_fallback(_lua: &Lua, (_name, _code, _fallback): (String, String, LuaValue)) -> LuaResult<bool> {
+    println!("RAPI.defineComputationWithFallback() - not fully implemented");
+    Ok(true)
+}
+
+fn lua_rapi_set_error_handler(_lua: &Lua, (name, _handler): (String, LuaFunction)) -> LuaResult<bool> {
+    println!("RAPI.setErrorHandler('{}', ...) - not fully implemented", name);
+    Ok(true)
+}
+
+fn lua_rapi_set_error_propagation(lua: &Lua, (name, propagate): (String, bool)) -> LuaResult<bool> {
+    let runtime = get_runtime_from_lua(lua)?;
+    
+    TOKIO_RT.with(|rt| {
+        if let Some(rt) = rt.borrow().as_ref() {
+            rt.block_on(async {
+                let computation = runtime.get_computation(&name).await
+                    .map_err(|e| LuaError::external(format!("Computation not found: {}", e)))?;
+                computation.set_error_propagation(propagate);
+                Ok(true)
+            })
+        } else {
+            Err(LuaError::external("Tokio runtime not available"))
+        }
+    })
+}
+
+fn lua_rapi_set_recovery_strategy(_lua: &Lua, (name, strategy): (String, String)) -> LuaResult<bool> {
+    println!("RAPI.setRecoveryStrategy('{}', '{}') - not fully implemented", name, strategy);
+    Ok(true)
+}
+
+fn lua_rapi_handle_exception_group(_lua: &Lua, _handler: LuaFunction) -> LuaResult<bool> {
+    println!("RAPI.handleExceptionGroup(...) - not fully implemented");
+    Ok(true)
+}
+
+fn lua_rapi_get_hang_report(lua: &Lua, _: ()) -> LuaResult<LuaTable> {
+    let report = lua.create_table()?;
+    report.set("status", "no_hangs")?;
+    println!("RAPI.getHangReport() - not fully implemented");
+    Ok(report)
+}
+
+// ==================== RAPI Advanced Reactive Patterns ====================
+
+fn lua_rapi_pipe(_lua: &Lua, (initial_value, _operations): (LuaValue, Vec<LuaValue>)) -> LuaResult<LuaValue> {
+    println!("RAPI.pipe() - not fully implemented");
+    Ok(initial_value)
+}
+
+fn lua_rapi_effect(_lua: &Lua, (_fn_ref, _dependencies): (LuaFunction, Vec<String>)) -> LuaResult<bool> {
+    println!("RAPI.effect() - not fully implemented");
+    Ok(true)
+}
+
+fn lua_rapi_watch(_lua: &Lua, (property, _callback): (String, LuaFunction)) -> LuaResult<bool> {
+    println!("RAPI.watch('{}', ...) - not fully implemented", property);
+    Ok(true)
+}
+
+fn lua_rapi_combine(lua: &Lua, sources: Vec<LuaValue>) -> LuaResult<LuaTable> {
+    let result = lua.create_table()?;
+    for (i, source) in sources.iter().enumerate() {
+        result.set(i + 1, source.clone())?;
+    }
+    println!("RAPI.combine() - not fully implemented");
+    Ok(result)
+}
+
+fn lua_rapi_conditional_compute(_lua: &Lua, (_condition, _true_fn_ref, _false_fn_ref): (LuaValue, LuaFunction, Option<LuaFunction>)) -> LuaResult<LuaValue> {
+    println!("RAPI.conditionalCompute() - not fully implemented");
+    Ok(LuaValue::Nil)
+}
+
+fn lua_rapi_fire_and_forget(_lua: &Lua, name: String) -> LuaResult<bool> {
+    println!("RAPI.fireAndForget('{}') - not fully implemented", name);
+    Ok(true)
+}
+
+// ==================== RAPI Batch & Transaction Operations ====================
+
+fn lua_rapi_batch_update(_lua: &Lua, _updates: LuaTable) -> LuaResult<bool> {
+    println!("RAPI.batchUpdate() - not fully implemented");
+    Ok(true)
+}
+
+fn lua_rapi_start_transaction(_lua: &Lua, _: ()) -> LuaResult<u64> {
+    println!("RAPI.startTransaction() - not fully implemented");
+    Ok(1)
+}
+
+fn lua_rapi_commit_transaction(_lua: &Lua, transaction_id: u64) -> LuaResult<bool> {
+    println!("RAPI.commitTransaction({}) - not fully implemented", transaction_id);
+    Ok(true)
+}
+
+fn lua_rapi_rollback_transaction(_lua: &Lua, transaction_id: u64) -> LuaResult<bool> {
+    println!("RAPI.rollbackTransaction({}) - not fully implemented", transaction_id);
+    Ok(true)
+}
+
+fn lua_rapi_atomic_swap(_lua: &Lua, _operations: Vec<LuaValue>) -> LuaResult<bool> {
+    println!("RAPI.atomicSwap() - not fully implemented");
+    Ok(true)
+}
+
+// Helper function to get runtime reference
+fn get_runtime_from_lua(_lua: &Lua) -> Result<DSLRuntimeRef, LuaError> {
+    RUNTIME_REF.with(|r| {
+        r.borrow().clone()
+            .ok_or_else(|| LuaError::external("Runtime not initialized"))
+    })
 }

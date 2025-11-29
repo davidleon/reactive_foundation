@@ -2,7 +2,5 @@
 # Set default test timeout to 3 seconds to prevent hanging tests
 
 [profile.default]
-# Default timeout for all tests
-default-timeout = "3s"
 # Overall test timeout
 slow-timeout = "3s"

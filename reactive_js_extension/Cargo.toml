@@ -21,3 +21,11 @@ path = "examples/demo_r_api_usage.rs"
 [[example]]
 name = "basic_test_js"
 path = "examples/basic_test.rs"
+
+[[example]]
+name = "comprehensive_rapi_test"
+path = "examples/comprehensive_rapi_test.rs"
+
+[[example]]
+name = "rapi_functionality_test"
+path = "examples/rapi_functionality_test.rs"

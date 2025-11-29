@@ -13,6 +13,22 @@ enum RuntimeMessage {
     DefineProperty { name: String, value: DSLValue, response_tx: mpsc::Sender<Result<(), String>> },
     GetReactiveDict { name: String, path: String, response_tx: mpsc::Sender<Result<DSLValue, String>> },
     SetReactiveDict { name: String, path: String, value: DSLValue, response_tx: mpsc::Sender<Result<(), String>> },
+    DefineComputation { name: String, code: String, dependencies: Vec<String>, response_tx: mpsc::Sender<Result<(), String>> },
+    GetComputation { name: String, response_tx: mpsc::Sender<Result<DSLValue, String>> },
+    MarkDirty { name: String, response_tx: mpsc::Sender<Result<(), String>> },
+    GetExecutionStats { name: String, response_tx: mpsc::Sender<Result<DSLValue, String>> },
+    CancelComputation { name: String, response_tx: mpsc::Sender<Result<(), String>> },
+    IsComputationDirty { name: String, response_tx: mpsc::Sender<Result<DSLValue, String>> },
+    GetComputationResult { name: String, response_tx: mpsc::Sender<Result<DSLValue, String>> },
+    GetComputationException { name: String, response_tx: mpsc::Sender<Result<DSLValue, String>> },
+    GetAllProperties { response_tx: mpsc::Sender<Result<DSLValue, String>> },
+    DeleteProperty { name: String, response_tx: mpsc::Sender<Result<(), String>> },
+    GetAllComputations { response_tx: mpsc::Sender<Result<DSLValue, String>> },
+    GetComputationDependencies { name: String, response_tx: mpsc::Sender<Result<DSLValue, String>> },
+    GetPropertyDependents { name: String, response_tx: mpsc::Sender<Result<DSLValue, String>> },
+    CreateSnapshot { response_tx: mpsc::Sender<Result<DSLValue, String>> },
+    LoadSnapshot { response_tx: mpsc::Sender<Result<(), String>> },
+    BatchUpdate { response_tx: mpsc::Sender<Result<(), String>> },
     SetRuntime { runtime: DSLRuntimeRef },
     Shutdown,
 }
@@ -41,7 +57,7 @@ fn start_runtime_thread() -> mpsc::Sender<RuntimeMessage> {
                     RuntimeMessage::GetProperty { name, response_tx } => {
                         if let Some(runtime) = &runtime_ref {
                             let runtime = runtime.clone();
-                            let name = name.clone();
+                            let _name = name.clone();
                             
                             // Check if this is a nested property access
                             if name.contains('.') {
@@ -86,7 +102,7 @@ fn start_runtime_thread() -> mpsc::Sender<RuntimeMessage> {
                     RuntimeMessage::SetProperty { name, value, response_tx } => {
                         if let Some(runtime) = &runtime_ref {
                             let runtime = runtime.clone();
-                            let name = name.clone();
+                            let _name = name.clone();
                             let value = value.clone();
                             
                             // Check if this is a nested property update
@@ -138,7 +154,7 @@ fn start_runtime_thread() -> mpsc::Sender<RuntimeMessage> {
                     RuntimeMessage::DefineProperty { name, value, response_tx } => {
                         if let Some(runtime) = &runtime_ref {
                             let runtime = runtime.clone();
-                            let name = name.clone();
+                            let _name = name.clone();
                             let value = value.clone();
                             
                             // Check if this is a nested property definition (treat as set)
@@ -187,7 +203,7 @@ fn start_runtime_thread() -> mpsc::Sender<RuntimeMessage> {
                     RuntimeMessage::GetReactiveDict { name, path, response_tx } => {
                         if let Some(runtime) = &runtime_ref {
                             let runtime = runtime.clone();
-                            let name = name.clone();
+                            let _name = name.clone();
                             let path = path.clone();
                             
                             // Get the parent object and access the nested property
@@ -213,7 +229,7 @@ fn start_runtime_thread() -> mpsc::Sender<RuntimeMessage> {
                     RuntimeMessage::SetReactiveDict { name, path, value, response_tx } => {
                         if let Some(runtime) = &runtime_ref {
                             let runtime = runtime.clone();
-                            let name = name.clone();
+                            let _name = name.clone();
                             let path = path.clone();
                             let value = value.clone();
                             
@@ -240,6 +256,212 @@ fn start_runtime_thread() -> mpsc::Sender<RuntimeMessage> {
                             };
                             
                             let _ = response_tx.send(result);
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::DefineComputation { name, code, dependencies, response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            let _name = name.clone();
+                            let _code = code.clone();
+                            let _dependencies = dependencies.clone();
+                            
+                            // Execute the async operation
+                            let result = runtime.define_computation(&name, &code, dependencies).await;
+                            let result = match result {
+                                Ok(_comp) => Ok(()),
+                                Err(e) => Err(e.to_string()),
+                            };
+                            let _ = response_tx.send(result);
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::GetComputation { name, response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            let _name = name.clone();
+                            
+                            // For now, return a placeholder computation info
+                            let result = runtime.get_property(&name).await;
+                            let result = match result {
+                                Ok(prop_ref) => {
+                                    match prop_ref.get_value().await {
+                                        Ok(val) => Ok(val),
+                                        Err(e) => Err(e.to_string()),
+                                    }
+                                }
+                                Err(e) => Err(e.to_string()),
+                            };
+                            let _ = response_tx.send(result);
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::MarkDirty { name, response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            let _name = name.clone();
+                            
+                            // Execute the async operation
+                            let result = runtime.mark_computation_dirty(&name).await;
+                            let result = match result {
+                                Ok(()) => Ok(()),
+                                Err(e) => Err(e.to_string()),
+                            };
+                            let _ = response_tx.send(result);
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::GetExecutionStats { name, response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            let _name = name.clone();
+                            
+                            // For now, return placeholder stats
+                            let stats = std::collections::HashMap::new();
+                            let _ = response_tx.send(Ok(DSLValue::Map(stats)));
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::CancelComputation { name, response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            let _name = name.clone();
+                            
+                            // For now, just return success as placeholder
+                            let _ = response_tx.send(Ok(()));
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::IsComputationDirty { name, response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            let _name = name.clone();
+                            
+                            // For now, return false as placeholder
+                            let _ = response_tx.send(Ok(DSLValue::Boolean(false)));
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::GetComputationResult { name, response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            let _name = name.clone();
+                            
+                            // Try to get the computation result as a property value
+                            let result = runtime.get_property(&name).await;
+                            let result = match result {
+                                Ok(prop_ref) => {
+                                    match prop_ref.get_value().await {
+                                        Ok(val) => Ok(val),
+                                        Err(e) => Err(e.to_string()),
+                                    }
+                                }
+                                Err(e) => Err(e.to_string()),
+                            };
+                            let _ = response_tx.send(result);
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::GetComputationException { name, response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            let _name = name.clone();
+                            
+                            // For now, return null as placeholder (no exception)
+                            let _ = response_tx.send(Ok(DSLValue::Null));
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::GetAllProperties { response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            
+                            // For now, return empty map as placeholder
+                            let props = std::collections::HashMap::new();
+                            let _ = response_tx.send(Ok(DSLValue::Map(props)));
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::DeleteProperty { name, response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            let _name = name.clone();
+                            
+                            // For now, just return success as placeholder
+                            let _ = response_tx.send(Ok(()));
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::GetAllComputations { response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            
+                            // For now, return empty list as placeholder
+                            let _ = response_tx.send(Ok(DSLValue::List(Vec::new())));
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::GetComputationDependencies { name, response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            let _name = name.clone();
+                            
+                            // For now, return empty list as placeholder
+                            let _ = response_tx.send(Ok(DSLValue::List(Vec::new())));
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::GetPropertyDependents { name, response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            let _name = name.clone();
+                            
+                            // For now, return empty list as placeholder
+                            let _ = response_tx.send(Ok(DSLValue::List(Vec::new())));
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::CreateSnapshot { response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            
+                            // For now, return empty map as placeholder
+                            let snapshot = std::collections::HashMap::new();
+                            let _ = response_tx.send(Ok(DSLValue::Map(snapshot)));
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::LoadSnapshot { response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            
+                            // For now, just return success as placeholder
+                            let _ = response_tx.send(Ok(()));
+                        } else {
+                            let _ = response_tx.send(Err("Runtime not initialized".to_string()));
+                        }
+                    }
+                    RuntimeMessage::BatchUpdate { response_tx } => {
+                        if let Some(runtime) = &runtime_ref {
+                            let _runtime = runtime.clone();
+                            
+                            // For now, just return success as placeholder
+                            let _ = response_tx.send(Ok(()));
                         } else {
                             let _ = response_tx.send(Err("Runtime not initialized".to_string()));
                         }
@@ -520,6 +742,379 @@ fn set_reactive_dict_impl(name: String, path: String, value: JsValue) -> Result<
     })
 }
 
+// RAPI Computation Management Functions
+
+/// Define a reactive computation
+fn define_computation_impl(name: String, code: String, dependencies: Vec<String>, options: Option<JsValue>) -> Result<(), anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _options_dsl = options.map(js_value_to_dsl_value);
+                let _ = sender.send(RuntimeMessage::DefineComputation { name, code, dependencies, response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(()) => Ok(()),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Get a reactive computation
+fn get_computation_impl(name: String) -> Result<DSLValue, anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _ = sender.send(RuntimeMessage::GetComputation { name, response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(val) => Ok(val),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Mark a computation as dirty
+fn mark_dirty_impl(name: String) -> Result<(), anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _ = sender.send(RuntimeMessage::MarkDirty { name, response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(()) => Ok(()),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Get execution stats for a computation
+fn get_execution_stats_impl(name: String) -> Result<DSLValue, anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _ = sender.send(RuntimeMessage::GetExecutionStats { name, response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(val) => Ok(val),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Cancel a computation
+fn cancel_computation_impl(name: String) -> Result<(), anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _ = sender.send(RuntimeMessage::CancelComputation { name, response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(()) => Ok(()),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Check if computation is dirty
+fn is_computation_dirty_impl(name: String) -> Result<DSLValue, anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _ = sender.send(RuntimeMessage::IsComputationDirty { name, response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(val) => Ok(val),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Get computation result
+fn get_computation_result_impl(name: String) -> Result<DSLValue, anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _ = sender.send(RuntimeMessage::GetComputationResult { name, response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(val) => Ok(val),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Get computation exception
+fn get_computation_exception_impl(name: String) -> Result<DSLValue, anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _ = sender.send(RuntimeMessage::GetComputationException { name, response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(val) => Ok(val),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Get all properties
+fn get_all_properties_impl() -> Result<DSLValue, anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _ = sender.send(RuntimeMessage::GetAllProperties { response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(val) => Ok(val),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Delete a property
+fn delete_property_impl(name: String) -> Result<(), anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _ = sender.send(RuntimeMessage::DeleteProperty { name, response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(()) => Ok(()),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Get all computations
+fn get_all_computations_impl() -> Result<DSLValue, anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _ = sender.send(RuntimeMessage::GetAllComputations { response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(val) => Ok(val),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Get computation dependencies
+fn get_computation_dependencies_impl(name: String) -> Result<DSLValue, anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _ = sender.send(RuntimeMessage::GetComputationDependencies { name, response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(val) => Ok(val),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Get property dependents
+fn get_property_dependents_impl(name: String) -> Result<DSLValue, anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _ = sender.send(RuntimeMessage::GetPropertyDependents { name, response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(val) => Ok(val),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Create snapshot
+fn create_snapshot_impl(_include_computations: bool) -> Result<DSLValue, anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _ = sender.send(RuntimeMessage::CreateSnapshot { response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(val) => Ok(val),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Load snapshot
+fn load_snapshot_impl(snapshot: JsValue) -> Result<(), anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _snapshot_dsl = js_value_to_dsl_value(snapshot);
+                let _ = sender.send(RuntimeMessage::LoadSnapshot { response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(()) => Ok(()),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
+/// Batch update properties
+fn batch_update_impl(updates: JsValue) -> Result<(), anyhow::Error> {
+    let (response_tx, response_rx) = mpsc::channel();
+    
+    RUNTIME_SENDER.with(|s| {
+        let sender = s.lock().unwrap();
+        match &*sender {
+            Some(sender) => {
+                let _updates_dsl = js_value_to_dsl_value(updates);
+                let _ = sender.send(RuntimeMessage::BatchUpdate { response_tx });
+                
+                match response_rx.recv() {
+                    Ok(result) => match result {
+                        Ok(()) => Ok(()),
+                        Err(e) => Err(anyhow::anyhow!("{}", e)),
+                    },
+                    Err(_) => Err(anyhow::anyhow!("Failed to receive response")),
+                }
+            },
+            None => Err(anyhow::anyhow!("Runtime sender not initialized")),
+        }
+    })
+}
+
 /// Main struct for the Reactive JavaScript Extension
 #[derive(Clone)]
 pub struct ReactiveJsExtension {
@@ -653,6 +1248,140 @@ impl ReactiveJsExtension {
             }
         }).map_err(|e| anyhow::anyhow!("Failed to add set_reactive_dict_js callback: {:?}", e))?;
 
+        // RAPI Computation Management callbacks
+        context.add_callback("define_computation_js", |_name: String, _code: String, _dependencies: Vec<String>| -> Result<JsValue, ExecutionError> {
+            let result = define_computation_impl(_name, _code, _dependencies, None);
+            match result {
+                Ok(_) => Ok(JsValue::Bool(true)),
+                Err(_) => Ok(JsValue::Bool(false))
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add define_computation_js callback: {:?}", e))?;
+
+        context.add_callback("get_computation_js", |_name: String| -> Result<JsValue, ExecutionError> {
+            let result = get_computation_impl(_name);
+            match result {
+                Ok(val) => Ok(dsl_value_to_js_value(val)),
+                Err(_) => Ok(JsValue::Null)
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add get_computation_js callback: {:?}", e))?;
+
+        context.add_callback("mark_dirty_js", |_name: String| -> Result<JsValue, ExecutionError> {
+            let result = mark_dirty_impl(_name);
+            match result {
+                Ok(_) => Ok(JsValue::Bool(true)),
+                Err(_) => Ok(JsValue::Bool(false))
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add mark_dirty_js callback: {:?}", e))?;
+
+        context.add_callback("get_execution_stats_js", |_name: String| -> Result<JsValue, ExecutionError> {
+            let result = get_execution_stats_impl(_name);
+            match result {
+                Ok(val) => Ok(dsl_value_to_js_value(val)),
+                Err(_) => Ok(JsValue::Null)
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add get_execution_stats_js callback: {:?}", e))?;
+
+        context.add_callback("cancel_computation_js", |_name: String| -> Result<JsValue, ExecutionError> {
+            let result = cancel_computation_impl(_name);
+            match result {
+                Ok(_) => Ok(JsValue::Bool(true)),
+                Err(_) => Ok(JsValue::Bool(false))
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add cancel_computation_js callback: {:?}", e))?;
+
+        context.add_callback("is_computation_dirty_js", |_name: String| -> Result<JsValue, ExecutionError> {
+            let result = is_computation_dirty_impl(_name);
+            match result {
+                Ok(val) => Ok(dsl_value_to_js_value(val)),
+                Err(_) => Ok(JsValue::Bool(false))
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add is_computation_dirty_js callback: {:?}", e))?;
+
+        context.add_callback("get_computation_result_js", |_name: String| -> Result<JsValue, ExecutionError> {
+            let result = get_computation_result_impl(_name);
+            match result {
+                Ok(val) => Ok(dsl_value_to_js_value(val)),
+                Err(_) => Ok(JsValue::Null)
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add get_computation_result_js callback: {:?}", e))?;
+
+        context.add_callback("get_computation_exception_js", |_name: String| -> Result<JsValue, ExecutionError> {
+            let result = get_computation_exception_impl(_name);
+            match result {
+                Ok(val) => Ok(dsl_value_to_js_value(val)),
+                Err(_) => Ok(JsValue::Null)
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add get_computation_exception_js callback: {:?}", e))?;
+
+        // RAPI Property Management callbacks
+        context.add_callback("get_all_properties_js", |_dummy: String| -> Result<JsValue, ExecutionError> {
+            let result = get_all_properties_impl();
+            match result {
+                Ok(val) => Ok(dsl_value_to_js_value(val)),
+                Err(_) => Ok(JsValue::Object(std::collections::HashMap::new()))
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add get_all_properties_js callback: {:?}", e))?;
+
+        context.add_callback("delete_property_js", |_name: String| -> Result<JsValue, ExecutionError> {
+            let result = delete_property_impl(_name);
+            match result {
+                Ok(_) => Ok(JsValue::Bool(true)),
+                Err(_) => Ok(JsValue::Bool(false))
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add delete_property_js callback: {:?}", e))?;
+
+        // RAPI Lifecycle Management callbacks
+        context.add_callback("get_all_computations_js", |_dummy: String| -> Result<JsValue, ExecutionError> {
+            let result = get_all_computations_impl();
+            match result {
+                Ok(val) => Ok(dsl_value_to_js_value(val)),
+                Err(_) => Ok(JsValue::Array(Vec::new()))
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add get_all_computations_js callback: {:?}", e))?;
+
+        context.add_callback("get_computation_dependencies_js", |_name: String| -> Result<JsValue, ExecutionError> {
+            let result = get_computation_dependencies_impl(_name);
+            match result {
+                Ok(val) => Ok(dsl_value_to_js_value(val)),
+                Err(_) => Ok(JsValue::Array(Vec::new()))
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add get_computation_dependencies_js callback: {:?}", e))?;
+
+        context.add_callback("get_property_dependents_js", |_name: String| -> Result<JsValue, ExecutionError> {
+            let result = get_property_dependents_impl(_name);
+            match result {
+                Ok(val) => Ok(dsl_value_to_js_value(val)),
+                Err(_) => Ok(JsValue::Array(Vec::new()))
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add get_property_dependents_js callback: {:?}", e))?;
+
+        // RAPI Snapshot & State Management callbacks
+        context.add_callback("create_snapshot_js", |_include_computations: bool| -> Result<JsValue, ExecutionError> {
+            let result = create_snapshot_impl(_include_computations);
+            match result {
+                Ok(val) => Ok(dsl_value_to_js_value(val)),
+                Err(_) => Ok(JsValue::Null)
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add create_snapshot_js callback: {:?}", e))?;
+
+        context.add_callback("load_snapshot_js", |_snapshot: String| -> Result<JsValue, ExecutionError> {
+            let snapshot_js = string_to_js_value(&_snapshot);
+            let result = load_snapshot_impl(snapshot_js);
+            match result {
+                Ok(_) => Ok(JsValue::Bool(true)),
+                Err(_) => Ok(JsValue::Bool(false))
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add load_snapshot_js callback: {:?}", e))?;
+
+        context.add_callback("batch_update_js", |_updates: String| -> Result<JsValue, ExecutionError> {
+            let updates_js = string_to_js_value(&_updates);
+            let result = batch_update_impl(updates_js);
+            match result {
+                Ok(_) => Ok(JsValue::Bool(true)),
+                Err(_) => Ok(JsValue::Bool(false))
+            }
+        }).map_err(|e| anyhow::anyhow!("Failed to add batch_update_js callback: {:?}", e))?;
+
         // Create the reactive_core module using JavaScript
         context.eval(
             r#"
@@ -718,12 +1447,22 @@ impl ReactiveJsExtension {
                 }
             });
             
-            // Create RAPI object with explicit methods
+            // Create comprehensive RAPI object with all standardized methods
             const RAPI = {
-                get_property: function(name) {
+                // Property Management
+                defineProperty: function(name, initialValue) {
+                    let valueStr;
+                    if (typeof initialValue === 'object') {
+                        valueStr = JSON.stringify(initialValue);
+                    } else {
+                        valueStr = String(initialValue);
+                    }
+                    return define_property_js(name, valueStr);
+                },
+                getProperty: function(name) {
                     return get_property_js(name);
                 },
-                set_property: function(name, value) {
+                setProperty: function(name, value) {
                     let valueStr;
                     if (typeof value === 'object') {
                         valueStr = JSON.stringify(value);
@@ -732,14 +1471,232 @@ impl ReactiveJsExtension {
                     }
                     return set_property_js(name, valueStr);
                 },
+                getAllProperties: function() {
+                    return get_all_properties_js("dummy");
+                },
+                deleteProperty: function(name) {
+                    return delete_property_js(name);
+                },
+                
+                // Computation Management
+                defineComputation: function(name, code, dependencies, options) {
+                    deps = dependencies || [];
+                    // Options parameter handled on Rust side for now
+                    return define_computation_js(name, code, deps);
+                },
+                getComputation: function(name) {
+                    return get_computation_js(name);
+                },
+                markDirty: function(name) {
+                    return mark_dirty_js(name);
+                },
+                isComputationDirty: function(name) {
+                    return is_computation_dirty_js(name);
+                },
+                executeComputation: function(name) {
+                    // For now, just mark dirty and get result
+                    this.markDirty(name);
+                    return this.getComputationResult(name);
+                },
+                getComputationResult: function(name) {
+                    return get_computation_result_js(name);
+                },
+                getComputationException: function(name) {
+                    return get_computation_exception_js(name);
+                },
+                cancelComputation: function(name) {
+                    return cancel_computation_js(name);
+                },
+                getExecutionStats: function(name) {
+                    return get_execution_stats_js(name);
+                },
+                
+                // Lifecycle Management
+                getComputationChain: function(name) {
+                    // Placeholder - would return dependency chain
+                    return [];
+                },
+                getAllComputations: function() {
+                    return get_all_computations_js("dummy");
+                },
+                getComputationDependencies: function(name) {
+                    return get_computation_dependencies_js(name);
+                },
+                getPropertyDependents: function(name) {
+                    return get_property_dependents_js(name);
+                },
+                swapDependencies: function(oldProp, newProp) {
+                    // Placeholder - would swap dependencies
+                    return true;
+                },
+                rebindComputation: function(name, newDeps) {
+                    // Placeholder - would rebind computation
+                    return true;
+                },
+                
+                // Performance & Resource Management
+                throttleComputation: function(name, interval) {
+                    // Placeholder - would apply throttling
+                    return true;
+                },
+                debounceComputation: function(name, delay) {
+                    // Placeholder - would apply debouncing
+                    return true;
+                },
+                setConcurrencyLimit: function(limit) {
+                    // Placeholder - would set concurrency limit
+                    return true;
+                },
+                setHangTimeout: function(name, timeout) {
+                    // Placeholder - would set hang timeout
+                    return true;
+                },
+                checkHang: function(name) {
+                    // Placeholder - would check for hangs
+                    return false;
+                },
+                setResourceLimit: function(resource, limit) {
+                    // Placeholder - would set resource limit
+                    return true;
+                },
+                
+                // Snapshot & State Management
+                createSnapshot: function(includeComputations) {
+                    include_comps = includeComputations !== undefined ? includeComputations : false;
+                    return create_snapshot_js(include_comps);
+                },
+                loadSnapshot: function(snapshot) {
+                    let snapshotStr = JSON.stringify(snapshot);
+                    return load_snapshot_js(snapshotStr);
+                },
+                exportSnapshot: function(filepath) {
+                    // Placeholder - would export to file
+                    return true;
+                },
+                importSnapshot: function(filepath) {
+                    // Placeholder - would import from file
+                    return {};
+                },
+                getPromiseState: function(name) {
+                    // Placeholder - would get promise state
+                    return 'pending';
+                },
+                getContextState: function(key) {
+                    // Placeholder - would get context state
+                    return null;
+                },
+                setContextState: function(key, value) {
+                    // Placeholder - would set context state
+                    return true;
+                },
+                
+                // Error Handling & Recovery
+                defineComputationWithFallback: function(name, code, fallback) {
+                    // Placeholder - would define with fallback
+                    return this.defineComputation(name, code);
+                },
+                setErrorHandler: function(name, handler) {
+                    // Placeholder - would set error handler
+                    return true;
+                },
+                setErrorPropagation: function(name, propagate) {
+                    // Placeholder - would set error propagation
+                    return true;
+                },
+                setRecoveryStrategy: function(name, strategy) {
+                    // Placeholder - would set recovery strategy
+                    return true;
+                },
+                handleExceptionGroup: function(handler) {
+                    // Placeholder - would handle exception groups
+                    return true;
+                },
+                getHangReport: function() {
+                    // Placeholder - would get hang report
+                    return {};
+                },
+                
+                // Advanced Reactive Patterns
+                pipe: function(initialValue, ...operations) {
+                    // Placeholder - would implement pipe operations
+                    return initialValue;
+                },
+                effect: function(fn, dependencies) {
+                    // Placeholder - would implement reactive effects
+                    return true;
+                },
+                watch: function(property, callback) {
+                    // Placeholder - would implement property watcher
+                    return true;
+                },
+                combine: function(...sources) {
+                    // Placeholder - would combine reactive sources
+                    return [];
+                },
+                conditionalCompute: function(condition, trueFn, falseFn) {
+                    // Placeholder - would implement conditional execution
+                    return condition ? trueFn() : falseFn();
+                },
+                fireAndForget: function(name) {
+                    // Placeholder - would implement fire-and-forget
+                    return this.markDirty(name);
+                },
+                
+                // Batch & Transaction Operations
+                batchUpdate: function(updates) {
+                    let updatesStr = JSON.stringify(updates);
+                    return batch_update_js(updatesStr);
+                },
+                startTransaction: function() {
+                    // Placeholder - would start transaction
+                    return true;
+                },
+                commitTransaction: function() {
+                    // Placeholder - would commit transaction
+                    return true;
+                },
+                rollbackTransaction: function() {
+                    // Placeholder - would rollback transaction
+                    return true;
+                },
+                atomicSwap: function(operations) {
+                    // Placeholder - would perform atomic swap
+                    return true;
+                },
+                
+                // Legacy compatibility methods
+                get_property: function(name) {
+                    return this.getProperty(name);
+                },
+                set_property: function(name, value) {
+                    return this.setProperty(name, value);
+                },
                 define_property: function(name, value) {
-                    let valueStr;
-                    if (typeof value === 'object') {
-                        valueStr = JSON.stringify(value);
-                    } else {
-                        valueStr = String(value);
-                    }
-                    return define_property_js(name, valueStr);
+                    return this.defineProperty(name, value);
+                },
+                define_computation: function(name, code, dependencies, options) {
+                    return this.defineComputation(name, code, dependencies, options);
+                },
+                get_computation: function(name) {
+                    return this.getComputation(name);
+                },
+                mark_dirty: function(name) {
+                    return this.markDirty(name);
+                },
+                get_execution_stats: function(name) {
+                    return this.getExecutionStats(name);
+                },
+                cancel_computation: function(name) {
+                    return this.cancelComputation(name);
+                },
+                is_computation_dirty: function(name) {
+                    return this.isComputationDirty(name);
+                },
+                get_computation_result: function(name) {
+                    return this.getComputationResult(name);
+                },
+                get_computation_exception: function(name) {
+                    return this.getComputationException(name);
                 }
             };
             

@@ -15,5 +15,5 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 [[example]]
-name = "demo_r_api_usage_lua"
-path = "examples/demo_r_api_usage.rs"
+name = "demo_rapi_usage"
+path = "examples/demo_rapi_usage.rs"
